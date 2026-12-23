@@ -6,7 +6,10 @@ Reads every .glb in BlueArchiveModels-main and emits:
   - UnityProject/Assets/Scripts/Data/GeneratedCatalog.cs
   - web/public/catalog.json
 """
-import os, glob, re, json, hashlib, urllib.parse, math
+import os, glob, re, json, hashlib, urllib.parse, math, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from boss_data import DIFFICULTIES, BOSS_FIGHTS
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 MODELS_DIR = os.path.join(ROOT, 'BlueArchiveModels-main')
@@ -860,6 +863,10 @@ MODES = [
          teamBased=False, defaultScore=25, defaultTime=300, desc='Каждые 20 секунд на арену падает случайная мутация: низкая гравитация, x2 отброс, турбо-перезарядка, внезапная смерть.'),
     dict(id='launch', name='Ракетная арена', subtitle='Launch Derby · сбрасывай врагов взрывами', icon='🚀',
          teamBased=False, defaultScore=15, defaultTime=300, desc='Только взрывное оружие, отброс x2. Очки за убийства и за то, что выкинул соперника за край карты.'),
+    dict(id='boss', name='Битва с боссами', subtitle='Decagrammaton Raid · выбери босса и сложность', icon='👑',
+         teamBased=False, defaultScore=100, defaultTime=600, desc='Сразься с любым боссом Decagrammaton, тройкой Ein/Sof/Ohr или секретным двойным боссом Arisu [Armored] + Tendou Kei. Множитель очков растёт со сложностью.'),
+    dict(id='bossrush', name='Боссраш', subtitle='Все боссы Decagrammaton подряд', icon='🔥',
+         teamBased=False, defaultScore=1000, defaultTime=1800, desc='Бесконечная цепочка всех 11 боссов Decagrammaton, затем Ein/Sof/Ohr и секретный двойной босс. Суммарный счёт умножается на выбранную сложность.'),
 ]
 
 FORMATS = [
@@ -891,6 +898,7 @@ catalog = dict(
         cdnBase='https://static.wikitide.net/bluearchivewiki/',
         note=' voices resolved from bluearchive.wiki audio pages via MD5-sharded static.wikitide.net ogg links; free non-commercial fan game'),
     skins=[], characters=[], maps=build_maps(), modes=MODES, formats=FORMATS,
+    difficulties=DIFFICULTIES, bossFights=BOSS_FIGHTS,
     physics=dict(
         gravity=22.0, groundAccel=95.0, airAccel=42.0, maxGroundSpeed=9.0, maxBhopSpeed=17.5,
         friction=6.0, airFriction=0.02, jumpSpeed=7.6, bhopWindow=0.14, dashSpeed=20.0,
@@ -902,7 +910,10 @@ catalog = dict(
 skins, characters, files = build_skins()
 catalog['skins'] = skins
 catalog['characters'] = characters
-catalog['stats'] = dict(models=len(files), characters=len(characters), skins=len(skins), maps=len(catalog['maps']), modes=len(MODES), formats=len(FORMATS))
+catalog['stats'] = dict(models=len(files), characters=len(characters), skins=len(skins), maps=len(catalog['maps']),
+                        modes=len(MODES), formats=len(FORMATS), bossFights=len(BOSS_FIGHTS),
+                        difficulties=len(DIFFICULTIES),
+                        bossModels=len(glob.glob(os.path.join(ROOT, 'GeneratedBosses', '*.glb'))))
 
 for out in ['shared/catalog.json', 'web/public/catalog.json']:
     p = os.path.join(ROOT, out)
@@ -988,6 +999,31 @@ for mo in catalog['modes']:
         cs_str(mo['id']), cs_str(mo['name']), cs_str(mo['subtitle']), cs_str(mo['icon']), cs_str(mo['desc']),
         'true' if mo['teamBased'] else 'false', mo['defaultScore'], mo['defaultTime'],
     ))
+content_lines += ['        };', '', '        public static readonly DifficultyDef[] Difficulties = new DifficultyDef[] {']
+for d in DIFFICULTIES:
+    content_lines.append('            new DifficultyDef(%s, %s, %s, %sf, %sf, %sf, %sf),' % (
+        cs_str(d['id']), cs_str(d['name']), cs_str(d['color']),
+        cs_f(d['mult']), cs_f(d['hp']), cs_f(d['dmg']), cs_f(d['rate']),
+    ))
+content_lines += ['        };', '', '        public static readonly BossFightDef[] BossFights = new BossFightDef[] {']
+
+
+def cs_boss_unit(u):
+    return 'new BossUnitDef(%s, %s, %s, %s, %s, %sf, %sf, %sf, %sf, %sf, %s, %sf, new string[] { %s })' % (
+        cs_str(u['name']), cs_str(u['file']), cs_str(u['role']), cs_str(u['weapon']), cs_str(u['color']),
+        cs_f(u['hp']), cs_f(u['damage']), cs_f(u['rate']), cs_f(u['speed']), cs_f(u['scale']),
+        'true' if u['flight'] else 'false', cs_f(u['phase2At']),
+        ', '.join(cs_str(x) for x in u['attacks']),
+    )
+
+
+for bf in BOSS_FIGHTS:
+    p2 = cs_boss_unit(bf['phase2Boss']) if bf.get('phase2Boss') else 'null'
+    content_lines.append('            new BossFightDef(%s, %s, %s, %s, %s, %s, %d, %s, new BossUnitDef[] { %s }, %s, %sf),' % (
+        cs_str(bf['id']), cs_str(bf['name']), cs_str(bf['subtitle']), cs_str(bf['lore']),
+        cs_str(bf['color']), cs_str(bf['accent']), bf['score'], 'true' if bf['secret'] else 'false',
+        ', '.join(cs_boss_unit(u) for u in bf['bosses']), p2, cs_f(bf.get('phase2At', 0.5)),
+    ))
 content_lines += ['        };', '', '        public static readonly FormatDef[] Formats = new FormatDef[] {']
 for fm in catalog['formats']:
     content_lines.append('            new FormatDef(%s, %s, %d, %d, %d, %s),' % (
@@ -1010,6 +1046,8 @@ content_lines += ['        };', '', '        public const int CharacterCount = %
                   '        public const float EyeHeight = 1.48f;', '        public const string BundledVoice = "Arisu_(Battle)_Gachaget.ogg";',
                   '        public static MapDef FindMap(string id) { foreach (var m in Maps) if (m.Id == id) return m; return Maps[0]; }',
                   '        public static ModeDef FindMode(string id) { foreach (var m in Modes) if (m.Id == id) return m; return Modes[0]; }',
+                  '        public static DifficultyDef FindDifficulty(string id) { foreach (var d in Difficulties) if (d.Id == id) return d; return Difficulties[0]; }',
+                  '        public static BossFightDef FindBoss(string id) { foreach (var b in BossFights) if (b.Id == id) return b; return BossFights[0]; }',
                   '        public static FormatDef FindFormat(string id) { foreach (var f in Formats) if (f.Id == id) return f; return Formats[3]; }',
                   '    }', '}']
 content_path = os.path.join(ROOT, 'UnityProject/Assets/Scripts/Data/GeneratedContent.cs')

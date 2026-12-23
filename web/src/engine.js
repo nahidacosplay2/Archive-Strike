@@ -5,6 +5,7 @@ import { Actor } from './actors.js';
 import { BotBrain } from './bots.js';
 import { CombatSystem } from './combat.js';
 import { ModeController } from './modes.js';
+import { BossController } from './bosses.js';
 import { NetClient } from './net.js';
 import { sfx, playVoice } from './audio.js';
 
@@ -184,7 +185,9 @@ export class GameEngine {
     for (const a of this.actors) a.dispose();
     this.actors = []; this.bots = [];
     this.map = buildMap(this.scene, mapDef, this.combat.fx);
-    this.mode = new ModeController(this, modeDef, this.cfg);
+    this.mode = (modeDef.id === 'boss' || modeDef.id === 'bossrush')
+      ? new BossController(this, this.cfg)
+      : new ModeController(this, modeDef, this.cfg);
 
     const format = this.catalog.formats.find(f => f.id === cfg.format) || this.catalog.formats[0];
     const skin = this.catalog.skins.find(s => s.id === cfg.skin) || this.catalog.skins.find(s => s.file === 'Arisu (Battle).glb') || this.catalog.skins[0];
@@ -256,6 +259,10 @@ export class GameEngine {
       if (ps.fx) { a.fireAnim = 0.12; sfx.shoot(a.skin.fire); this.combat.spawnTracer(a.eye(), a.eye().addScaledVector(a.aimDir(), 40), a.skin.color, 0.03, 0.08); }
     }
     if (msg.scores) { this.mode.scoreA = msg.scores[0]; this.mode.scoreB = msg.scores[1]; }
+  }
+
+  onKill(killer, victim, kind) {
+    if (this.mode && this.mode.onKill) this.mode.onKill(killer, victim, kind);
   }
 
   voiceFor(actor) {
@@ -362,18 +369,35 @@ export class GameEngine {
     document.getElementById('hud-root').appendChild(div);
   }
 
-  endMatch(team, playerName, backToCharacter = false) {
+  endMatch(team, playerName, backToCharacter = false, extra = null) {
     this.state = 'ended';
     if (document.pointerLockElement === this.canvas) document.exitPointerLock();
     const old = document.getElementById('hud-pause');
     if (old) old.remove();
-    const winner = playerName ? `ПОБЕДИТЕЛЬ: ${playerName}` : (team === 0 ? 'ПОБЕДА КОМАНДЫ A' : team === 1 ? 'ПОБЕДА КОМАНДЫ B' : 'НИЧЬЯ');
-    this.killBanner('МАТЧ ОКОНЧЕН', winner);
+    const br = extra && extra.bossResult;
+    const winner = br
+      ? (br.rush ? 'БОССРАШ ПРОЙДЕН!' : 'БОСС ПОВЕРЖЕН!')
+      : (playerName ? `ПОБЕДИТЕЛЬ: ${playerName}` : (team === 0 ? 'ПОБЕДА КОМАНДЫ A' : team === 1 ? 'ПОБЕДА КОМАНДЫ B' : 'НИЧЬЯ'));
+    this.killBanner(br ? 'DECAGRAMMATON CLEAR' : 'МАТЧ ОКОНЧЕН', winner);
     const local = this.local;
     const card = document.createElement('div');
     card.className = 'hud-pause';
-    card.innerHTML = `<div class="pause-card">
+    card.style.zIndex = '80';
+    const bossBlock = br ? `
+      <div class="boss-result" style="background:linear-gradient(135deg,#0b356c,#1c74d6);color:#fff;border-radius:16px;padding:16px;margin:14px 0;text-align:center;border:2px solid #8fe8ff">
+        <div style="font-size:10px;letter-spacing:2px;font-weight:900;color:#9eeaff">DECAGRAMMATON RAID RESULT</div>
+        <div style="font-size:24px;font-weight:900;margin:4px 0">ИТОГОВЫЙ СЧЁТ: ${br.final.toLocaleString('ru-RU')}</div>
+        <div class="stat-row" style="margin-top:8px">
+          <div class="stat-box"><div class="n">${br.base}</div><div class="l">Базовый счёт</div></div>
+          <div class="stat-box"><div class="n" style="color:${br.color}">${br.difficulty} ×${br.mult}</div><div class="l">Сложность</div></div>
+          <div class="stat-box"><div class="n">${br.bossesDefeated}/${br.totalBosses}</div><div class="l">Боссов</div></div>
+          <div class="stat-box"><div class="n">${Math.floor(br.elapsed)}с</div><div class="l">Время</div></div>
+        </div>
+        <div style="font-size:10px;color:#c9ecff;margin-top:8px">Базовый счёт × множитель сложности = финальный результат · рекорд сохраняется в этой сессии</div>
+      </div>` : '';
+    card.innerHTML = `<div class="pause-card" style="min-width:${br ? 520 : 340}px">
       <h2>✦ ${winner}</h2>
+      ${bossBlock}
       <div class="stat-row">
         <div class="stat-box"><div class="n">${local ? local.kills : 0}</div><div class="l">Убийства</div></div>
         <div class="stat-box"><div class="n">${local ? local.deaths : 0}</div><div class="l">Смерти</div></div>
@@ -410,6 +434,10 @@ export class GameEngine {
         <div class="score-mid">VS</div>
         <div class="score-team b" id="score-b">0</div>
       </div>
+      ${this.mode && this.mode.fight ? `<div class="boss-hud" id="boss-hud">
+        <div class="boss-hud-title" id="boss-hud-title">👑 ${this.mode.fight.name} · ${this.mode.diff.name} ×${this.mode.diff.mult}</div>
+        <div id="boss-hud-bars"></div>
+      </div>` : ''}
       <div class="hud-killfeed" id="hud-killfeed"></div>
       <div class="hud-crosshair" id="hud-crosshair"><div class="dot"></div></div>
       <canvas class="hud-minimap" id="hud-minimap" width="152" height="152"></canvas>
@@ -459,6 +487,19 @@ export class GameEngine {
       if (!el) continue;
       el.querySelector('.cd > div').style.width = (100 * (1 - Math.min(1, cd / max))) + '%';
       el.classList.toggle('ready', cd <= 0.01);
+    }
+    if (this.mode && this.mode.fight) {
+      const title = document.getElementById('boss-hud-title');
+      if (title) title.textContent = `👑 ${this.mode.fight.name} · ${this.mode.diff.name} ×${this.mode.diff.mult} · побеждено ${this.mode.bossesDefeated}/${this.mode.queue.length}`;
+      const bars = document.getElementById('boss-hud-bars');
+      if (bars) {
+        bars.innerHTML = this.mode.units.map(b => {
+          const pct = Math.max(0, 100 * b.hp / b.maxHp);
+          const phase = b.hp <= b.maxHp * 0.5 ? ' · ФАЗА 2' : '';
+          return `<div class="boss-unit-row"><div class="boss-unit-name">${b.name}${phase} <b>${Math.ceil(Math.max(0, b.hp))}/${b.maxHp}</b></div>
+            <div class="boss-unit-bar"><div style="width:${pct}%;background:${b.skin.color}"></div></div></div>`;
+        }).join('');
+      }
     }
     const tl = document.getElementById('hud-team-list');
     if (tl) {

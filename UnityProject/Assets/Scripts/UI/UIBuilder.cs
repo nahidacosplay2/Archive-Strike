@@ -324,12 +324,16 @@ namespace ArchiveStrike
             Place(local, -160, -158, 320, 70);
             var train = Button(left.transform, "◈ Тренировка", () => StartTraining(), new Color(0.77f, 0.90f, 1f), 19, blueDark);
             Place(train, 160, -158, 320, 70);
-            var chars = Button(left.transform, "✦ Выбор из " + GeneratedCatalog.ModelCount + " моделей и стилей →", () => BuildCharacterSelect(), blueSoft, 18, blueDark);
-            Place(chars, 0, -245, 650, 54);
+            var chars = Button(left.transform, "✦ Выбор из " + GeneratedCatalog.ModelCount + " моделей и стилей →", () => BuildCharacterSelect(), blueSoft, 16, blueDark);
+            Place(chars, 0, -228, 650, 42);
+            var bossBtn = Button(left.transform, "👑 Битва с боссами", () => BuildBossSelect(), new Color(1f, 0.78f, 0.45f), 17, blueDark);
+            Place(bossBtn, -160, -278, 320, 46);
+            var rushBtn = Button(left.transform, "🔥 БОССРАШ", () => { Config.mode = "bossrush"; Config.map = "millennium_lab"; Config.bots = 0; App.StartMatch(Config, null); }, pink, 17);
+            Place(rushBtn, 160, -278, 320, 46);
             var stats = TextNode(left.transform, "Stats", GeneratedCatalog.ModelCount + " GLB  ·  " + GeneratedContent.CharacterCount +
                 " героев  ·  " + GeneratedContent.Maps.Length + " карт  ·  " + GeneratedContent.Modes.Length +
-                " режимов  ·  " + GeneratedContent.Formats.Length + " форматов", 14, blue);
-            Place(stats, 0, -295, 650, 30);
+                " режимов  ·  " + GeneratedContent.BossFights.Length + " босс-боёв", 13, blue);
+            Place(stats, 0, -325, 650, 26);
             stats.GetComponent<Text>().alignment = TextAnchor.MiddleCenter;
 
             // Right floating character emblem + Game Mode card
@@ -517,6 +521,82 @@ namespace ArchiveStrike
             App.ShowPreviewModel(SelectedSkin);
         }
 
+        // ---------------------------------------------------- Boss raid select
+        public void BuildBossSelect()
+        {
+            ClearOverlay();
+            var bg = ImageNode(overlayRoot, "BossBG", new Color(0.78f, 0.91f, 1f, 0.98f));
+            Stretch(bg);
+            var head = TextNode(overlayRoot, "BossHead", "👑 DECAGRAMMATON · БОССЫ И БОССРАШ", 28, blueDark);
+            Place(head, 0, 400, 900, 44);
+            var back = Button(overlayRoot, "← Назад", () => BuildMainMenu(), blueSoft, 18, blueDark);
+            Place(back, -650, 400, 160, 44);
+
+            var listPanel = Panel(overlayRoot, "BossList", white, roundSprite);
+            Place(listPanel, -490, 0, 480, 700);
+            TextNode(listPanel.transform, "BL", "ВСЕ " + GeneratedContent.BossFights.Length + " БОСС-БОЁВ", 18, blueDark);
+            var detailPanel = Panel(overlayRoot, "BossDetail", white, roundSprite);
+            Place(detailPanel, 100, 0, 540, 700);
+
+            string chosenBoss = string.IsNullOrEmpty(Config.bossFight) ? "binah" : Config.bossFight;
+            string chosenDiff = string.IsNullOrEmpty(Config.difficulty) ? "normal" : Config.difficulty;
+            System.Action rebuild = null;
+            rebuild = () =>
+            {
+                for (int i = listPanel.childCount - 1; i >= 0; i--)
+                    if (listPanel.GetChild(i).name != "BL") Destroy(listPanel.GetChild(i).gameObject);
+                for (int i = detailPanel.childCount - 1; i >= 0; i--) Destroy(detailPanel.GetChild(i).gameObject);
+
+                var fight = GeneratedContent.FindBoss(chosenBoss);
+                var diff = GeneratedContent.FindDifficulty(chosenDiff);
+                for (int i = 0; i < GeneratedContent.BossFights.Length; i++)
+                {
+                    var bf = GeneratedContent.BossFights[i];
+                    string cap = bf.Id;
+                    var b = Button(listPanel.transform, (bf.Secret ? "🔒 " : "👑 ") + bf.Name + "  +" + bf.Score,
+                        () => { chosenBoss = cap; Config.bossFight = cap; rebuild(); },
+                        cap == chosenBoss ? blue : blueSoft, 15, cap == chosenBoss ? (Color?)white : blueDark);
+                    Place(b, 0, 290 - i * 48, 440, 42);
+                }
+                var title = TextNode(detailPanel.transform, "DT", (bf.Secret ? "🔒 " : "👑 ") + fight.Name, 26, blueDark);
+                Place(title, 0, 290, 490, 40);
+                var sub = TextNode(detailPanel.transform, "DS", fight.Subtitle, 14, blue);
+                Place(sub, 0, 245, 490, 30);
+                var lore = TextNode(detailPanel.transform, "DL", fight.Lore +
+                    "\n\nБоссов: " + (fight.Bosses != null ? fight.Bosses.Length : 0) +
+                    (fight.Phase2Boss != null ? " + фаза 2: " + fight.Phase2Boss.Name : ""), 15, blueDark, TextAnchor.UpperLeft);
+                Place(lore, 0, 90, 490, 270);
+
+                var dTitle = TextNode(detailPanel.transform, "DiffTitle", "СЛОЖНОСТЬ · МНОЖИТЕЛЬ ОЧКОВ", 15, blueDark);
+                Place(dTitle, 0, -65, 490, 28);
+                for (int i = 0; i < GeneratedContent.Difficulties.Length; i++)
+                {
+                    var d = GeneratedContent.Difficulties[i];
+                    string cap = d.Id;
+                    var b = Button(detailPanel.transform, d.Name + "  ×" + d.Mult.ToString("0.0"),
+                        () => { chosenDiff = cap; Config.difficulty = cap; rebuild(); },
+                        cap == chosenDiff ? blue : blueSoft, 14, cap == chosenDiff ? (Color?)white : blueDark);
+                    Place(b, (i % 2 == 0 ? -125 : 125), -110 - (i / 2) * 46, 230, 38);
+                }
+                var start = Button(detailPanel.transform, "⚔ В БОЙ: " + fight.Name, () =>
+                {
+                    Config.mode = "boss"; Config.bossFight = chosenBoss; Config.difficulty = chosenDiff;
+                    Config.map = "millennium_lab"; Config.bots = 0; Config.time = 600; Config.score = 0;
+                    App.StartMatch(Config, null);
+                }, blue, 20);
+                Place(start, 0, -285, 470, 56);
+                var rush = Button(detailPanel.transform, "🔥 БОССРАШ · все " + GeneratedContent.BossFights.Length + " боёв ×" + diff.Mult.ToString("0.0"),
+                    () =>
+                    {
+                        Config.mode = "bossrush"; Config.difficulty = chosenDiff;
+                        Config.map = "millennium_lab"; Config.bots = 0; Config.time = 1800; Config.score = 0;
+                        App.StartMatch(Config, null);
+                    }, pink, 18);
+                Place(rush, 0, -330, 470, 48);
+            };
+            rebuild();
+        }
+
         // -------------------------------------------------------- Match setup
         string[] SuggestMaps(FormatDef f)
         {
@@ -541,7 +621,7 @@ namespace ArchiveStrike
 
             var modePanel = Panel(overlayRoot, "Modes", white, roundSprite);
             Place(modePanel, -520, 0, 410, 700);
-            TextNode(modePanel.transform, "MT", "РЕЖИМ (8)", 19, blueDark).GetComponent<RectTransform>().anchoredPosition = new Vector2(0, 315);
+            TextNode(modePanel.transform, "MT", "РЕЖИМ (" + GeneratedContent.Modes.Length + ")", 19, blueDark).GetComponent<RectTransform>().anchoredPosition = new Vector2(0, 315);
             var formatPanel = Panel(overlayRoot, "Formats", white, roundSprite);
             Place(formatPanel, -90, 0, 410, 700);
             TextNode(formatPanel.transform, "FT", "ФОРМАТ (1v1 → 5v5)", 19, blueDark).GetComponent<RectTransform>().anchoredPosition = new Vector2(0, 315);
@@ -567,7 +647,7 @@ namespace ArchiveStrike
                         Config.mode = capture; Config.time = m.DefaultTime; Config.score = m.DefaultScore;
                         rebuild();
                     }, active ? blue : blueSoft, 16, active ? (Color?)white : blueDark);
-                    Place(b, 0, 250 - i * 66, 370, 56);
+                    Place(b, 0, 250 - i * 58, 370, 50);
                 }
                 for (int i = 0; i < GeneratedContent.Formats.Length; i++)
                 {
@@ -610,6 +690,17 @@ namespace ArchiveStrike
             Place(priv, 0, -10, 250, 40);
             var pw = Input(optPanel.transform, "Пароль (необязательно)", Config.password, 15);
             Place(pw.gameObject, 0, -75, 250, 40);
+            var diffBtn = Button(optPanel.transform, "Сложность боса: " + GeneratedContent.FindDifficulty(Config.difficulty).Name +
+                " ×" + GeneratedContent.FindDifficulty(Config.difficulty).Mult.ToString("0.0"), () =>
+            {
+                var ds = GeneratedContent.Difficulties;
+                int idx = 0;
+                for (int i = 0; i < ds.Length; i++) if (ds[i].Id == Config.difficulty) { idx = (i + 1) % ds.Length; break; }
+                Config.difficulty = ds[idx].Id;
+                diffBtn.GetComponentInChildren<Text>().text = "Сложность боса: " + ds[idx].Name + " ×" + ds[idx].Mult.ToString("0.0");
+                if (Config.mode == "boss" || Config.mode == "bossrush") Config.map = "millennium_lab";
+            }, blueSoft, 13, blueDark);
+            Place(diffBtn, 0, -130, 250, 40);
 
             Action sync = () =>
             {

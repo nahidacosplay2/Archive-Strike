@@ -13,7 +13,7 @@
 | **Браузерная игра (Three.js)** | полностью играбельная версия прямо сейчас, загружает те же 289 GLB | `web/` + `web/public/` |
 | **Онлайн-сервер (Node.js + ws)** | бесплатный ретранслятор комнат, кодов, паролей и сниapshots | `server/` |
 
-Общие данные (289 скинов, **28 карт**, 8 режимов, 9 форматов, голоса) генерируются из твоих файлов
+Общие данные (289 скинов, **28 карт**, **10 режимов**, 9 форматов, **13 босс-боёв**, **14 процедурных GLB боссов/NPC**, голоса) генерируются из твоих файлов
 скриптом `tools/generate_catalog.py` → `shared/catalog.json` → `GeneratedCatalog.cs` / `GeneratedContent.cs` / `web/public/catalog.json`.
 
 ---
@@ -123,7 +123,7 @@ Hot Spring, Pajama, Part-Timer, Qipao, Christmas, Band, Cheerleader, Café, Ridi
 При создании комнаты карта автоматически подбирается под выбранный формат (нельзя выбрать огромную карту для 1v1);
 по умолчанию выбран **Gehenna Square**.
 
-## 🎯 Режимы (8)
+## 🎯 Режимы (10)
 1. **Сражение до очков** (Team Deathmatch)
 2. **Каждый за себя** (FFA)
 3. **Захват точки** (Control Point — очки за удержание)
@@ -132,6 +132,22 @@ Hot Spring, Pajama, Part-Timer, Qipao, Christmas, Band, Cheerleader, Café, Ridi
 6. **Блиц-раунды** *(авторский)* — раунд до полного истребления команды, 3 победы
 7. **Перегрузка / Chaos Overload** *(авторский)* — каждые 20 сек случайная мутация: низкая гравитация, отброс ×2, турбо-перезарядка, мега-взрывы
 8. **Ракетная арена / Launch Derby** *(авторский)* — только взрывное оружие, отброс ×2, очки за сброс в бездну
+9. **👑 Битва с боссами (Decagrammaton Raid)** — выбор любого из 13 босс-боёв и 8 уровней сложности с множителем итогового счёта
+10. **🔥 Боссраш** — все 11 боссов Decagrammaton подряд, затем Ein · Sof · Ohr и секретный двойной босс; финальный счёт × множитель сложности
+
+## 👑 Боссы Decagrammaton
+
+| Босс | Модель | Особенность |
+|---|---|---|
+| Binah, Chesed, Hod, Kether, Geburah, Chokmah, Tiphareth, Yesod, Daath, Malkuth, Decagrammaton | `GeneratedBosses/*.glb` (11 процедурных меха-GLB) | у каждого свой цвет, вооружение, набор атак (ударная волна, наводящиеся сферы, луч, метеоры, призыв охранников) и фаза 2 на 50% HP |
+| **Ein · Sof · Ohr** (в одном бою сразу!) | `GeneratedBosses/{Ein,Sof,Ohr}.glb` | три NPC из «NPC Spotlight» сражаются одновременно: маска Ein, гарнитура Sof, повязка Ohr |
+| **СЕКРЕТ: Arisu [Armored] + Tendou Kei** | `BlueArchiveModels-main/Arisu (Battle).glb` + `Kei.glb` | очень тяжёлый двойной босс: на 50% HP Арис [Armored] вызывает помощницу **Tendou Kei**; победить нужно обеих |
+
+**Сложность рейда** (выбирается в меню боссов / настройке матча) и множитель итогового счёта:
+`Normal ×1.0` · `Hard ×1.5` · `VeryHard ×2.2` · `HardCore ×3.2` · `Extreme ×4.5` · `Insane ×6.5` · `Torment ×9.0` · `Lunatic ×13.0`.
+Чем выше сложность, тем больше HP, урон и частота атак боссов; в конце показываются базовый счёт, название сложности, множитель и **итоговый счёт**.
+
+Все 14 новых GLB созданы скриптом `tools/generate_npc_models.py` (оригинальные 289 моделей не изменены).
 
 ## 👥 Форматы
 `1 на 1` · `1 на 1 на 1` · `1 на 1 на 1 на 1` · `2 на 2` · `3 на 3` · `4 на 4` · `5 на 5` · `Все против всех` · `Тренировка`
@@ -174,9 +190,11 @@ Hot Spring, Pajama, Part-Timer, Qipao, Christmas, Band, Cheerleader, Café, Ridi
 ```
 BlueArchiveModels-main/      ← ТВОИ 289 оригинальных .glb (не изменены)
 Arisu_(Battle)_Gachaget.ogg  ← голос, уже бывший в репозитории
-shared/catalog.json          ← единый каталог: скины, карты, режимы, форматы, голоса
+shared/catalog.json          ← единый каталог: скины, карты, режимы, форматы, боссы, сложности, голоса
 shared/protocol.md           ← протокол WebSocket
 tools/generate_catalog.py    ← генератор каталога из *.glb → JSON + C# + веб
+tools/generate_npc_models.py ← процедурные GLB для Ein/Sof/Ohr и 11 меха-боссов Decagrammaton
+GeneratedBosses/             ← 14 сгенерированных GLB боссов и NPC
 tools/generate_unity_meta.py ← генератор .meta GUID и сцены Bootstrap
 tools/preview_server.js      ← локальный сервер предпросмотра (модели + игра)
 server/                      ← Node.js WebSocket-сервер + render.yaml / fly.toml / Dockerfile

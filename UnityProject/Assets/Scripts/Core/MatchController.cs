@@ -17,6 +17,7 @@ namespace ArchiveStrike.Core
         public MapBuilder Map;
         public CombatSystem Combat;
         public ModeController ModeController;
+        public BossRaidController Raid;
         public LocalPlayer LocalInput;
         public UIBuilder UI;
         public Combatant Local;
@@ -30,6 +31,11 @@ namespace ArchiveStrike.Core
         public void StartMatch(MatchConfig cfg, RoomInfo room)
         {
             Config = cfg; Room = room;
+            if (cfg.mode == "boss" || cfg.mode == "bossrush")
+            {
+                cfg.map = "millennium_lab";
+                cfg.bots = 0;
+            }
             MapDef = GeneratedContent.FindMap(cfg.map);
             ModeDef = GeneratedContent.FindMode(cfg.mode);
             FormatDef = GeneratedContent.FindFormat(cfg.format);
@@ -89,6 +95,8 @@ namespace ArchiveStrike.Core
                 BotController.Attach(bot, cfg.botDifficulty);
             }
 
+            Raid = (cfg.mode == "boss" || cfg.mode == "bossrush") ? new BossRaidController(this, cfg) : null;
+
             Voice(Local, "Gachaget");
             if (UI != null) { UI.HideMenus(); UI.BuildHud(this); UI.ShowBanner("ARCHIVE STRIKE", MapDef.Name + " · " + ModeDef.Name); }
             Audio.VoiceManager.Instance.Sfx("objective");
@@ -120,7 +128,11 @@ namespace ArchiveStrike.Core
                 }
             }
             Combat.Update(dt);
-            ModeController.Update(dt);
+            if (Raid != null)
+            {
+                if (!Raid.Finished) Raid.Update(dt);
+            }
+            else ModeController.Update(dt);
             hudTimer += dt;
             if (hudTimer >= 0.05f)
             {
@@ -177,6 +189,7 @@ namespace ArchiveStrike.Core
             else if (UI != null) UI.AddKillFeed(victim.Name + " вылетел(а)");
 
             ModeController.OnKill(killer, victim, kind);
+            if (Raid != null) Raid.OnKill(victim);
             if (WebSocketClient.Instance.IsConnected)
                 WebSocketClient.Instance.Send(new NetMessage { t = "kill", killer = killer != null ? killer.Name : "", victim = victim.Name });
         }
@@ -189,8 +202,11 @@ namespace ArchiveStrike.Core
             ended = true;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
-            string winner = playerName != null ? "ПОБЕДИТЕЛЬ: " + playerName
-                : team == 0 ? "ПОБЕДА КОМАНДЫ A" : team == 1 ? "ПОБЕДА КОМАНДЫ B" : "НИЧЬЯ";
+            string winner = Raid != null
+                ? ((Raid.Rush ? "БОССРАШ ПРОЙДЕН!" : "БОСС ПОВЕРЖЕН!") +
+                   " · СЧЁТ " + Raid.FinalScore + " · " + Raid.Diff.Name + " ×" + Raid.Diff.Mult.ToString("0.0"))
+                : (playerName != null ? "ПОБЕДИТЕЛЬ: " + playerName
+                : team == 0 ? "ПОБЕДА КОМАНДЫ A" : team == 1 ? "ПОБЕДА КОМАНДЫ B" : "НИЧЬЯ");
             if (UI != null) UI.ShowResults(this, winner);
         }
 

@@ -316,3 +316,27 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
 .dock-tab:hover { background: #e6f5ff; transform: translateY(-2px); }
 .dock-tab.active { background: linear-gradient(135deg, #e0f4ff, #c7ecff); box-shadow: inset 0 -3px 0 #33d8ff; }
 .dock-version { position: absolute; right: 18px; bottom: 4px; font-size: 8px; font-weight: 800; color: #6a90b8; letter-spacing: .6px; }
+
+/* ---------- Boss raid HUD ---------- */
+.boss-hud { position: absolute; top: 70px; left: 50%; transform: translateX(-50%); width: min(560px, 70vw);
+  background: rgba(10, 40, 84, .82); backdrop-filter: blur(10px); border: 2px solid rgba(140, 225, 255, .8);
+  border-radius: 14px; padding: 9px 14px; color: #fff; box-shadow: 0 8px 26px rgba(0,30,80,.35); }
+.boss-hud-title { font-size: 11px; font-weight: 900; letter-spacing: .7px; color: #9eeaff; text-align: center; margin-bottom: 6px; }
+.boss-unit-row { margin: 5px 0; }
+.boss-unit-name { font-size: 10px; font-weight: 900; display: flex; justify-content: space-between; color: #fff; }
+.boss-unit-bar { height: 8px; border-radius: 8px; background: rgba(255,255,255,.18); overflow: hidden; margin-top: 3px; }
+.boss-unit-bar > div { height: 100%; transition: width .12s; box-shadow: 0 0 8px currentColor; }
+.diff-chip { padding: 7px 11px; border-radius: 10px; font-size: 11px; font-weight: 900; cursor: pointer;
+  background: #f0f8ff; border: 1.5px solid #c6e3ff; color: #1a5fa8; transition: .14s; }
+.diff-chip:hover { transform: translateY(-1px); }
+.diff-chip.active { color: #fff; border-color: #fff; box-shadow: 0 4px 14px rgba(30,110,200,.35); }
+.boss-card { background: rgba(255,255,255,.85); border: 1.5px solid #cbe6ff; border-radius: 14px; padding: 11px 13px;
+  cursor: pointer; transition: .15s; position: relative; overflow: hidden; }
+.boss-card:hover { transform: translateY(-2px); border-color: #3ea4ff; background: #fff; }
+.boss-card.active { background: linear-gradient(125deg, #0e59b5, #35a9f2); color: #fff; border-color: #fff; }
+.boss-card.active * { color: #fff !important; }
+.boss-card .bc-name { font-size: 13px; font-weight: 900; }
+.boss-card .bc-sub { font-size: 9.5px; color: #6d8db1; margin-top: 3px; line-height: 1.35; }
+.boss-card .bc-score { position: absolute; right: 10px; top: 9px; font-size: 10px; font-weight: 900; color: #c97b00; }
+.boss-lore { background: linear-gradient(135deg, #eaf5ff, #fff); border: 1.5px solid #c6e3ff; border-radius: 14px;
+  padding: 12px; font-size: 11px; color: #4d729c; line-height: 1.5; }

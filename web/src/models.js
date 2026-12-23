@@ -22,19 +22,25 @@ export async function loadModel(fileName, onProgress) {
   const key = fileName;
   if (cache.has(key)) return cache.get(key);
   const p = (async () => {
-    const candidates = [
-      modelUrl(fileName),
-      './models/' + encodeURIComponent(fileName),
-      RAW_FALLBACK + encodeURIComponent(fileName),
-    ];
+    const GENERATED_BOSS = new Set([
+      'Ein.glb', 'Sof.glb', 'Ohr.glb', 'Binah.glb', 'Chesed.glb', 'Hod.glb', 'Kether.glb',
+      'Geburah.glb', 'Chokmah.glb', 'Tiphareth.glb', 'Yesod.glb', 'Daath.glb',
+      'Malkuth.glb', 'Decagrammaton.glb',
+    ]);
+    const enc = encodeURIComponent(fileName);
+    const candidates = GENERATED_BOSS.has(fileName)
+      ? [new URL('../GeneratedBosses/' + enc, document.baseURI).href, './bosses/' + enc]
+      : [modelUrl(fileName), './models/' + enc, RAW_FALLBACK + enc];
     let lastErr;
     for (const url of candidates) {
       try {
         if (onProgress) onProgress(url);
         const gltf = await tryLoad(url);
-        // Normalize Z-up -> Y-up, scale to 1.62m tall, feet at y=0
+        // User GLBs are Z-up; generated Decagrammaton models are standard Y-up glTF
         const root = gltf.scene;
-        root.rotation.x = -Math.PI / 2;
+        const json = gltf.parser && gltf.parser.json;
+        const isYUp = json && json.asset && json.asset.extras && json.asset.extras.up === 'Y';
+        if (!isYUp) root.rotation.x = -Math.PI / 2;
         root.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(root);
         const size = new THREE.Vector3();

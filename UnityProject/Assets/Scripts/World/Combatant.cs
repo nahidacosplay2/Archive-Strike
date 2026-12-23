@@ -30,6 +30,7 @@ namespace ArchiveStrike.World
         public MatchController Match { get { return match; } }
         protected GameObject visual;
         public void SetVisible(bool visible) { if (visual != null) visual.SetActive(visible); }
+        public void SetScale(float s) { if (visual != null) visual.transform.localScale = Vector3.one * s; }
         protected Animation anim;
         protected string currentClip;
         private Vector3 wish;

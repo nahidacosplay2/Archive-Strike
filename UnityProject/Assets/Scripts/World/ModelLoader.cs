@@ -29,16 +29,25 @@ namespace ArchiveStrike.World
             cacheRoot.gameObject.SetActive(false);
         }
 
+        static readonly HashSet<string> GeneratedBossFiles = new HashSet<string>(new[] {
+            "Ein.glb", "Sof.glb", "Ohr.glb", "Binah.glb", "Chesed.glb", "Hod.glb", "Kether.glb",
+            "Geburah.glb", "Chokmah.glb", "Tiphareth.glb", "Yesod.glb", "Daath.glb",
+            "Malkuth.glb", "Decagrammaton.glb"
+        });
+        public static bool IsGeneratedYUp(string fileName) { return GeneratedBossFiles.Contains(fileName); }
+
         public static string ResolvePath(string fileName)
         {
-            string streaming = Path.Combine(Application.streamingAssetsPath, "BlueArchiveModels-main", fileName);
+            bool gen = IsGeneratedYUp(fileName);
+            string folder = gen ? "GeneratedBosses" : "BlueArchiveModels-main";
+            string streaming = Path.Combine(Application.streamingAssetsPath, folder, fileName);
             if (Application.isEditor || Application.platform == RuntimePlatform.WindowsPlayer ||
                 Application.platform == RuntimePlatform.OSXPlayer || Application.platform == RuntimePlatform.LinuxPlayer)
             {
                 if (File.Exists(streaming)) return streaming;
-                string repo = Path.Combine(Application.dataPath, "..", "..", "BlueArchiveModels-main", fileName);
+                string repo = Path.Combine(Application.dataPath, "..", "..", folder, fileName);
                 if (File.Exists(repo)) return repo;
-                string repo2 = Path.Combine(Application.dataPath, "..", "BlueArchiveModels-main", fileName);
+                string repo2 = Path.Combine(Application.dataPath, "..", folder, fileName);
                 if (File.Exists(repo2)) return repo2;
             }
             return streaming;
@@ -90,8 +99,9 @@ namespace ArchiveStrike.World
             root.transform.SetParent(cacheRoot, false);
             foreach (Transform child in loaderGo.transform)
                 child.SetParent(root.transform, true);
-            // Z-up source -> Unity Y-up, facing Unity forward (+Z)
-            root.transform.localRotation = Quaternion.Euler(-90f, 180f, 0f);
+            // User GLBs are Z-up; generated Decagrammaton/NPC GLBs are standard Y-up glTF
+            root.transform.localRotation = IsGeneratedYUp(fileName)
+                ? Quaternion.identity : Quaternion.Euler(-90f, 180f, 0f);
             root.transform.localScale = Vector3.one;
             var bounds = new Bounds(root.transform.position, Vector3.zero);
             bool hasBounds = false;

@@ -14,6 +14,8 @@ export class Actor {
     this.team = cfg.team ?? 0;
     this.isLocal = !!cfg.isLocal;
     this.isBot = !!cfg.isBot;
+    this.isBoss = !!cfg.isBoss;
+    this.bossScale = cfg.scale || 1;
     this.pos = V(...(cfg.spawn || [0, 0, 0]));
     this.vel = V();
     this.yaw = cfg.yaw || 0;
@@ -54,20 +56,31 @@ export class Actor {
   async loadVisual() {
     const inst = await spawnModel(this.skin.file, { onProgress: () => {} });
     if (!this.alive && !this.modelInst) { inst.dispose(); return; }
+    if (this.bossScale > 1) inst.root.scale.multiplyScalar(this.bossScale);
     this.modelInst = inst;
     this.modelGroup.add(inst.root);
-    // Team-colored halo ring above head
+    // Team-colored halo ring above head (larger glowing source circle for bosses)
     const halo = new THREE.Mesh(
-      new THREE.TorusGeometry(0.28, 0.045, 6, 20),
-      new THREE.MeshBasicMaterial({ color: this.game.teamColor(this.team), transparent: true, opacity: 0.9 })
+      new THREE.TorusGeometry(0.28 * (this.isBoss ? 1.6 : 1), 0.045 * (this.isBoss ? 1.5 : 1), 6, 24),
+      new THREE.MeshBasicMaterial({ color: this.isBoss ? this.skin.color : this.game.teamColor(this.team), transparent: true, opacity: 0.9 })
     );
     halo.rotation.x = Math.PI / 2;
-    halo.position.y = 1.84;
+    halo.position.y = this.isBoss ? 2.05 * this.bossScale + 0.35 : 1.84;
     this.modelGroup.add(halo);
     this.halo = halo;
+    if (this.isBoss) {
+      const aura = new THREE.Mesh(
+        new THREE.TorusGeometry(1.5, 0.055, 8, 40),
+        new THREE.MeshBasicMaterial({ color: this.skin.color, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending })
+      );
+      aura.rotation.x = Math.PI / 2;
+      aura.position.y = 0.12;
+      aura.name = 'BossAura';
+      this.modelGroup.add(aura);
+    }
   }
 
-  eye() { return V(this.pos.x, this.pos.y + 1.48, this.pos.z); }
+  eye() { return V(this.pos.x, this.pos.y + 1.48 * this.bossScale, this.pos.z); }
   aimDir() {
     const cp = Math.cos(this.pitch);
     return V(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp).normalize();

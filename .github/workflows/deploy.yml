@@ -31,6 +31,8 @@ jobs:
           mkdir -p web/public/models
           find BlueArchiveModels-main -maxdepth 1 -name '*.glb' -size -3M -print0 \
             | xargs -0 -I{} cp "{}" web/public/models/
+          mkdir -p web/public/bosses
+          cp GeneratedBosses/*.glb web/public/bosses/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web/public

@@ -32,12 +32,25 @@ namespace ArchiveStrike.EditorTools
                     File.Copy(files[i], target, true);
                 if (i % 10 == 0) EditorUtility.DisplayProgressBar("Archive Strike", "Импорт моделей " + i + "/" + files.Length, (float)i / files.Length);
             }
+            // Generated Decagrammaton & NPC (Ein/Sof/Ohr) boss models
+            string bossSrc = Path.Combine(repoRoot, "GeneratedBosses");
+            string bossDest = Path.Combine(Application.streamingAssetsPath, "GeneratedBosses");
+            int bossCount = 0;
+            if (Directory.Exists(bossSrc))
+            {
+                Directory.CreateDirectory(bossDest);
+                foreach (var bf in Directory.GetFiles(bossSrc, "*.glb"))
+                {
+                    File.Copy(bf, Path.Combine(bossDest, Path.GetFileName(bf)), true);
+                    bossCount++;
+                }
+            }
             string ogg = Path.Combine(repoRoot, GeneratedContent.BundledVoice);
             if (File.Exists(ogg)) File.Copy(ogg, Path.Combine(Application.streamingAssetsPath, GeneratedContent.BundledVoice), true);
             EditorUtility.ClearProgressBar();
             AssetDatabase.Refresh();
-            Debug.Log("[Archive Strike] Imported " + files.Length + " GLB models into StreamingAssets.");
-            EditorUtility.DisplayDialog("Archive Strike", "Импортировано " + files.Length + " твоих GLB-моделей!\nТеперь можно жать Play.", "Отлично!");
+            Debug.Log("[Archive Strike] Imported " + files.Length + " GLB models + " + bossCount + " boss models into StreamingAssets.");
+            EditorUtility.DisplayDialog("Archive Strike", "Импортировано " + files.Length + " твоих GLB-моделей и " + bossCount + " моделей боссов!\nТеперь можно жать Play.", "Отлично!");
         }
 
         [MenuItem("Archive Strike/2. Configure Project")]

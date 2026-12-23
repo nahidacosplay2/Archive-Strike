@@ -16,6 +16,7 @@ export class UI {
     this.setup = {
       mode: 'tdm', format: '2v2', map: 'gehenna_square', time: 420, score: 30,
       bots: 3, botTeam: 'enemy', botDifficulty: 1, private: false, password: '',
+      bossFight: 'binah', difficulty: 'normal',
     };
     this.preview = null;
     this.addBackground();
@@ -96,6 +97,8 @@ export class UI {
           <div class="fut-tile" data-go="rooms"><div class="ti">🚪</div><div><div class="t">Комната по коду</div><div class="s">Закрытая комната с паролем или вход по коду друга</div></div></div>
           <div class="fut-tile" data-act="local"><div class="ti">💻</div><div><div class="t">Локально с ботами</div><div class="s">Без интернета: распрыжка, ракетные прыжки и умные боты</div></div></div>
           <div class="fut-tile" data-act="training"><div class="ti">◈</div><div><div class="t">Тренировка</div><div class="s">Полигон: бесконечные патроны, bhop, полёт и EX-способности</div></div></div>
+          <div class="fut-tile" data-go="bosses" style="border-color:#ff9d5c"><div class="ti" style="background:linear-gradient(140deg,#ff704a,#ffd36b)">👑</div><div><div class="t">Битва с боссами · Decagrammaton</div><div class="s">11 меха-боссов + Ein/Sof/Ohr + секретный Arisu [Armored] & Kei · 8 сложностей</div></div></div>
+          <div class="fut-tile" data-act="bossrush" style="border-color:#ff6299"><div class="ti" style="background:linear-gradient(140deg,#ff4d7d,#ffa86b)">🔥</div><div><div class="t">БОССРАШ · все боссы подряд</div><div class="s">Цепочка из 13 боёв · итоговый счёт × множитель сложности до ×13</div></div></div>
           <div class="fut-stats">
             <div class="fut-stat"><b>${st.models}</b><span>GLB</span></div>
             <div class="fut-stat"><b>${st.characters}</b><span>героев</span></div>
@@ -113,7 +116,7 @@ export class UI {
             <div class="gm-top">GAME MODE</div>
             <div class="gm-num">${st.modes}</div>
             <div class="gm-name">${esc(fmt.name)}</div>
-            <div class="gm-sub">${st.maps} футуристических карт · 1v1 → 5v5</div>
+            <div class="gm-sub">${st.maps} карт · ${st.bossFights} босс-боёв · 8 сложностей</div>
           </div>
           <div class="glass-deck" style="width:100%;padding:13px">
             <div class="deck-title" style="margin-bottom:7px"><h2>✧ ${esc(s.display)}</h2><span class="hint">${esc(s.tier)}</span></div>
@@ -146,6 +149,11 @@ export class UI {
       if (go) { sfx.ui(); this['open' + go[0].toUpperCase() + go.slice(1)](); }
       if (!act) return;
       sfx.ui();
+      if (act === 'bossrush') {
+        this.setup.mode = 'bossrush';
+        this.setup.time = 1800;
+        this.startBossMatch('bossrush', this.setup.difficulty);
+      }
       if (act === 'voice') playVoice(this.catalog, s.voiceKey, 'Gachaget', t => this.toast('♪ ' + t));
       if (act === 'local') this.engine.startMatch({ ...this.setup, skin: s.id }, null);
       if (act === 'training') this.engine.startMatch({ ...this.setup, mode: 'training', format: 'training', bots: Math.max(2, this.setup.bots), botTeam: 'enemy', skin: s.id }, null);
@@ -166,6 +174,123 @@ export class UI {
   openSetup() { this.openPlaySetup(); }
   openRooms() { this.openRoomBrowser(); }
   openSettings() { this.openSettingsScreen(); }
+  openBosses() { this.openBossSelect(); }
+
+  startBossMatch(mode, difficulty, bossFight = 'binah') {
+    const s = this.selectedSkin;
+    this.setup.mode = mode;
+    this.setup.difficulty = difficulty;
+    this.setup.bossFight = bossFight;
+    this.setup.map = 'millennium_lab';
+    this.setup.bots = 0;
+    this.setup.time = mode === 'bossrush' ? 1800 : 600;
+    this.setup.score = 0;
+    const cfg = { ...this.setup, skin: s.id };
+    this.engine.startMatch(cfg, null);
+  }
+
+  // --------------------------------------------------------- Boss Select
+  openBossSelect() {
+    this.closeOverlays();
+    this.setBg(true);
+    const ov = document.createElement('div');
+    ov.className = 'overlay';
+    const fights = this.catalog.bossFights || [];
+    const diffs = this.catalog.difficulties || [];
+    let selectedFight = fights.find(f => f.id === this.setup.bossFight) || fights[0];
+    let selectedDiff = diffs.find(d => d.id === this.setup.difficulty) || diffs[0];
+    let filter = 'Все';
+    ov.innerHTML = `
+      <div class="overlay-head">
+        <h2>👑 DECAGRAMMATON · Боссы и Боссраш</h2>
+        <div style="display:flex;gap:8px;align-items:center">
+          <span style="font-size:11px;font-weight:900;color:#3ea4ff">${fights.length} босс-боёв · ${diffs.length} сложностей</span>
+          <button class="btn btn-soft" data-act="back">← Назад</button>
+        </div>
+      </div>
+      <div class="overlay-body" style="grid-template-columns: 360px 1fr 320px">
+        <div class="col panel">
+          <div class="chips" id="boss-filter">
+            ${['Все', 'Decagrammaton', 'NPC', 'Секрет'].map(f => `<div class="chip ${f === 'Все' ? 'active' : ''}" data-filter="${f}">${f}</div>`).join('')}
+          </div>
+          <div class="card-list" id="boss-list" style="max-height:none;flex:1"></div>
+        </div>
+        <div class="col">
+          <div class="preview-stage" id="boss-preview" style="flex:1;min-height:0">
+            <div class="preview-badge" id="boss-preview-badge">✦ ${esc(selectedFight.name)}</div>
+            <div class="preview-hint">Оригинальная 3D-модель босса · вращай мышью</div>
+          </div>
+          <div class="boss-lore" id="boss-lore"></div>
+        </div>
+        <div class="col panel">
+          <div class="section-title"><h2>⚙ Сложность рейда</h2><span class="hint">множитель очков</span></div>
+          <div id="diff-list" style="display:flex;flex-direction:column;gap:6px"></div>
+          <div class="ability-box" style="margin-top:12px">
+            <div class="ab-t">✦ Итоговый счёт</div>
+            <div class="ab-d">Базовые очки за боссов, убийства, время и «без смертей» умножаются на множитель выбранной сложности — от <b>×1.0</b> (Normal) до <b>×13.0</b> (Lunatic).</div>
+          </div>
+          <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px">
+            <button class="btn btn-primary" data-act="fight">⚔ В бой: ${esc(selectedFight.name)}</button>
+            <button class="btn btn-pink" data-act="rush">🔥 БОССРАШ · все ${fights.length} боёв</button>
+          </div>
+        </div>
+      </div>`;
+    this.root.appendChild(ov);
+    this.ov = ov;
+    this.startPreview($('#boss-preview', ov));
+    const renderFights = () => {
+      $('#boss-list', ov).innerHTML = fights.filter(f => {
+        if (filter === 'NPC') return f.id === 'ein_sof_ohr';
+        if (filter === 'Секрет') return f.secret;
+        if (filter === 'Decagrammaton') return !f.secret && f.id !== 'ein_sof_ohr';
+        return true;
+      }).map(f => `
+        <div class="boss-card ${f.id === selectedFight.id ? 'active' : ''}" data-fight="${f.id}" style="${f.id === selectedFight.id ? '' : 'border-left:5px solid ' + f.color}">
+          <div class="bc-score">+${f.score}</div>
+          <div class="bc-name">${f.secret ? '🔒 ' : '👑 '}${esc(f.name)}</div>
+          <div class="bc-sub">${esc(f.subtitle)}</div>
+        </div>`).join('');
+    };
+    const renderDiffs = () => {
+      $('#diff-list', ov).innerHTML = diffs.map(d => `
+        <div class="diff-chip ${d.id === selectedDiff.id ? 'active' : ''}" data-diff="${d.id}"
+          style="${d.id === selectedDiff.id ? 'background:' + d.color : ''}">
+          <span>${esc(d.name)}</span> <span style="float:right">×${d.mult} · HP ×${d.hp}</span>
+        </div>`).join('');
+    };
+    const renderDetail = () => {
+      $('#boss-lore', ov).innerHTML = `<b style="color:#1266c9">${esc(selectedFight.name)}</b> · ${esc(selectedFight.subtitle)}<br>${esc(selectedFight.lore)}<br>
+        <span style="font-size:9.5px;color:#7fa0c0">Сложность: <b>${esc(selectedDiff.name)} ×${selectedDiff.mult}</b> · боссов в бою: ${selectedFight.bosses.length}${selectedFight.phase2Boss ? ' + фаза 2: ' + esc(selectedFight.phase2Boss.name) : ''}</span>`;
+      $('#boss-preview-badge', ov).textContent = '✦ ' + selectedFight.name;
+      const first = selectedFight.bosses[0];
+      if (first) this.showPreviewModel({ file: first.file, display: first.name });
+    };
+    renderFights(); renderDiffs(); renderDetail();
+    $('#boss-filter', ov).addEventListener('click', e => {
+      const c = e.target.closest('[data-filter]'); if (!c) return;
+      sfx.ui(); filter = c.dataset.filter;
+      $('#boss-filter', ov).querySelectorAll('.chip').forEach(x => x.classList.toggle('active', x === c));
+      renderFights();
+    });
+    $('#boss-list', ov).addEventListener('click', e => {
+      const c = e.target.closest('[data-fight]'); if (!c) return;
+      sfx.ui(); selectedFight = fights.find(x => x.id === c.dataset.fight) || fights[0];
+      renderFights(); renderDetail();
+    });
+    $('#diff-list', ov).addEventListener('click', e => {
+      const c = e.target.closest('[data-diff]'); if (!c) return;
+      sfx.ui(); selectedDiff = diffs.find(x => x.id === c.dataset.diff) || diffs[0];
+      renderDiffs(); renderDetail();
+    });
+    ov.addEventListener('click', e => {
+      const act = e.target.closest('[data-act]')?.dataset.act;
+      if (!act) return;
+      sfx.ui();
+      if (act === 'back') this.openMainMenu();
+      if (act === 'fight') this.startBossMatch('boss', selectedDiff.id, selectedFight.id);
+      if (act === 'rush') this.startBossMatch('bossrush', selectedDiff.id, selectedFight.id);
+    });
+  }
 
   // ------------------------------------------------------- Character select
   openCharacterSelect() {
@@ -391,6 +516,12 @@ export class UI {
           <div class="field" style="margin-top:8px"><label>Куда добавлять ботов</label>
             <select class="select" id="cfg-botteam"><option value="enemy">Против меня</option><option value="ally">В мою команду</option><option value="mixed">Распределить по командам</option></select>
           </div>
+          <div class="field" id="boss-diff-field" style="margin-top:8px;display:${(s.mode === 'boss' || s.mode === 'bossrush') ? '' : 'none'}">
+            <label>Сложность босс-рейда · множитель очков</label>
+            <select class="select" id="cfg-difficulty">
+              ${(this.catalog.difficulties || []).map(d => `<option value="${d.id}" ${d.id === s.difficulty ? 'selected' : ''}>${esc(d.name)} · ×${d.mult}</option>`).join('')}
+            </select>
+          </div>
           <div class="toggle-row" style="margin-top:8px"><span>🔒 Закрытая комната (по коду)</span><div class="switch" id="cfg-private"></div></div>
           <div class="field" id="pw-field" style="margin-top:8px;display:none"><label>Пароль комнаты (необязательно)</label><input class="input" id="cfg-password" placeholder="Код доступа"></div>
           <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px">
@@ -410,6 +541,8 @@ export class UI {
         bots: Number($('#cfg-bots', ov).value) || 0,
         botDifficulty: Number($('#cfg-diff', ov).value),
         botTeam: $('#cfg-botteam', ov).value,
+        difficulty: $('#cfg-difficulty', ov).value,
+        bossFight: this.setup.bossFight || 'binah',
         private: $('#cfg-private', ov).classList.contains('on'),
         password: $('#cfg-password', ov).value,
         skin: this.selectedSkin.id,
@@ -441,6 +574,7 @@ export class UI {
       sfx.ui(); const m = this.catalog.modes.find(x => x.id === c.dataset.mode);
       s.mode = m.id; this.setup.mode = m.id; this.setup.time = m.defaultTime; this.setup.score = m.defaultScore;
       $('#cfg-time', ov).value = m.defaultTime; $('#cfg-score', ov).value = m.defaultScore;
+      $('#boss-diff-field', ov).style.display = (m.id === 'boss' || m.id === 'bossrush') ? '' : 'none';
       renderModes();
     });
     $('#format-chips', ov).addEventListener('click', e => {

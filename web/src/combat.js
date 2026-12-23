@@ -44,18 +44,20 @@ export class CombatSystem {
 
   /** Ray vs actor capsule (approx cylinder) */
   rayActor(origin, dir, actor, maxDist, radius = 0.55) {
+    const sc = actor.bossScale || 1;
+    const r = radius * Math.max(1, sc * 0.72);
     const base = actor.pos.clone();
-    const center = V(base.x, base.y + 0.9, base.z);
+    const center = V(base.x, base.y + 0.9 * sc, base.z);
     const oc = origin.clone().sub(center);
     const a = dir.dot(dir);
     const b = 2 * oc.dot(dir);
-    const c = oc.dot(oc) - radius * radius;
+    const c = oc.dot(oc) - r * r;
     const disc = b * b - 4 * a * c;
     if (disc < 0) return null;
     const t = (-b - Math.sqrt(disc)) / (2 * a);
     if (t < 0 || t > maxDist) return null;
     const p = origin.clone().addScaledVector(dir, t);
-    if (p.y < base.y - 0.1 || p.y > base.y + 1.8) return null;
+    if (p.y < base.y - 0.1 || p.y > base.y + 1.8 * sc) return null;
     return { t, point: p };
   }
 

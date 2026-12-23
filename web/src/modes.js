@@ -21,6 +21,8 @@ export class ModeController {
     this.winner = null;
   }
 
+  get id() { return this.def.id; }
+
   objectiveForBot(actor, enemy) {
     const m = this.game.mode;
     if (m.def.id === 'ctf') {

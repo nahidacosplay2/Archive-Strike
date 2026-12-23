@@ -100,12 +100,56 @@ namespace ArchiveStrike.Data
     }
 
     [Serializable]
+    public class DifficultyDef
+    {
+        public string Id, Name, Color;
+        public float Mult, HpMult, DmgMult, RateMult;
+        public DifficultyDef(string id, string name, string color, float mult, float hp, float dmg, float rate)
+        { Id = id; Name = name; Color = color; Mult = mult; HpMult = hp; DmgMult = dmg; RateMult = rate; }
+    }
+
+    [Serializable]
+    public class BossUnitDef
+    {
+        public string Name, File, Role, Weapon, Color;
+        public float Hp, Damage, Rate, Speed, Scale, Phase2At;
+        public bool Flight;
+        public string[] Attacks;
+        public BossUnitDef(string name, string file, string role, string weapon, string color,
+            float hp, float damage, float rate, float speed, float scale, bool flight, float phase2At, string[] attacks)
+        {
+            Name = name; File = file; Role = role; Weapon = weapon; Color = color;
+            Hp = hp; Damage = damage; Rate = rate; Speed = speed; Scale = scale;
+            Flight = flight; Phase2At = phase2At; Attacks = attacks;
+        }
+    }
+
+    [Serializable]
+    public class BossFightDef
+    {
+        public string Id, Name, Subtitle, Lore, Color, Accent;
+        public int Score;
+        public bool Secret;
+        public BossUnitDef[] Bosses;
+        public BossUnitDef Phase2Boss;
+        public float Phase2At;
+        public BossFightDef(string id, string name, string subtitle, string lore, string color, string accent,
+            int score, bool secret, BossUnitDef[] bosses, BossUnitDef phase2Boss, float phase2At)
+        {
+            Id = id; Name = name; Subtitle = subtitle; Lore = lore; Color = color; Accent = accent;
+            Score = score; Secret = secret; Bosses = bosses; Phase2Boss = phase2Boss; Phase2At = phase2At;
+        }
+    }
+
+    [Serializable]
     public class MatchConfig
     {
         public string mode = "tdm";
         public string format = "2v2";
         public string map = "gehenna_square";
         public string skin = "012";
+        public string bossFight = "binah";
+        public string difficulty = "normal";
         public int time = 420;
         public int score = 30;
         public int bots = 3;
@@ -137,7 +181,7 @@ namespace ArchiveStrike.Data
     [Serializable]
     public class RoomConfig
     {
-        public string mode, format, map, skin, botTeam, password;
+        public string mode, format, map, skin, botTeam, password, bossFight, difficulty;
         public bool @private;
         public int time, score, bots, botDifficulty;
     }
