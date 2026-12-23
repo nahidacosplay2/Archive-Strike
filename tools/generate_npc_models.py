@@ -297,6 +297,152 @@ def mecha_model(name, primary, secondary, glow, style=0):
     return b.write(os.path.join(OUT, name + '.glb'))
 
 
+# ---------------------------------------------------------------------------
+# Reference-matched Decagrammaton raid silhouettes (fan-made primitive stand-ins)
+# ---------------------------------------------------------------------------
+def _pal(b, white=(0.95, 0.96, 0.98), dark=(0.10, 0.11, 0.15),
+         orange=(1.0, 0.55, 0.12), gold=(1.0, 0.78, 0.25), pink=(0.98, 0.72, 0.80),
+         cyan=(0.25, 0.90, 1.0)):
+    return dict(
+        white=b.mat(white, metallic=0.35, roughness=0.35),
+        dark=b.mat(dark, metallic=0.55, roughness=0.35),
+        orange=b.mat(orange, emissive=tuple(c * 0.9 for c in orange), roughness=0.25),
+        gold=b.mat(gold, emissive=tuple(c * 0.5 for c in gold), metallic=0.6, roughness=0.25),
+        pink=b.mat(pink, roughness=0.4),
+        cyan=b.mat(cyan, emissive=tuple(c * 1.1 for c in cyan), roughness=0.15),
+    )
+
+
+def boss_binah(b):
+    # Sleek white sweeping helmet/manta with dark underside and orange slits + orbit rings
+    m = _pal(b)
+    b.add(b.box(1.00, 0.32, 1.16), m['white'], pos=(0, 1.22, 0), rot=quat(-12, (1, 0, 0)), name='HelmetShell')
+    b.add(b.box(0.82, 0.22, 0.92), m['dark'], pos=(0, 1.00, 0.05), name='DarkUnderside')
+    for sx in (-1, 1):
+        b.add(b.box(0.10, 0.07, 0.74), m['orange'], pos=(sx * 0.44, 1.08, -0.06), rot=quat(-12, (1, 0, 0)), name='OrangeSlit')
+        b.add(b.box(0.44, 0.14, 0.86), m['white'], pos=(sx * 0.68, 0.92, 0.18), rot=quat(sx * -28, (0, 0, 1)), name='WingPlate')
+        b.add(b.box(0.05, 0.05, 0.60), m['orange'], pos=(sx * 0.66, 0.84, 0.10), rot=quat(sx * -28, (0, 0, 1)), name='WingGlow')
+    b.add(b.cylinder(0.34, 0.52, 0.72, seg=8), m['white'], pos=(0, 0.48, 0.10), name='LowerHull')
+    b.add(b.torus(0.78, 0.022), m['gold'], pos=(0, 1.10, -0.32), rot=quat(28, (1, 0, 0)), name='Orbit1')
+    b.add(b.torus(0.92, 0.018), m['orange'], pos=(0, 1.10, -0.32), rot=quat(-32, (0, 1, 0)), name='Orbit2')
+    return b
+
+
+def boss_chokmah(b):
+    # Pink/white floating torso, golden crown, huge cyan chest core, dark arms, flame fins
+    m = _pal(b, white=(0.98, 0.97, 0.99), dark=(0.16, 0.15, 0.22))
+    b.add(b.box(0.56, 0.44, 0.42), m['pink'], pos=(0, 1.26, 0), name='UpperTorso')
+    b.add(b.box(0.30, 0.24, 0.30), m['white'], pos=(0, 1.56, 0), name='Head')
+    for sx in (-1, 0, 1):
+        b.add(b.box(0.07, 0.24, 0.07), m['gold'], pos=(sx * 0.14, 1.78, 0), rot=quat(sx * 22, (0, 0, 1)), name='Crown')
+    b.add(b.sphere(0.28), m['cyan'], pos=(0, 0.86, -0.22), name='CyanCore')
+    b.add(b.torus(0.34, 0.03), m['gold'], pos=(0, 0.86, -0.22), rot=quat(90, (1, 0, 0)), name='CoreRing')
+    for sx in (-1, 1):
+        b.add(b.box(0.16, 0.58, 0.18), m['dark'], pos=(sx * 0.42, 0.92, 0), rot=quat(sx * 15, (0, 0, 1)), name='Arm')
+        b.add(b.box(0.10, 0.50, 0.28), m['orange'], pos=(sx * 0.60, 1.12, 0.20), rot=quat(sx * 35, (0, 0, 1)), name='FlameFin')
+    b.add(b.cylinder(0.26, 0.14, 0.42, seg=8), m['pink'], pos=(0, 0.44, 0), name='LowerBody')
+    b.add(b.torus(0.42, 0.025), m['gold'], pos=(0, 1.58, 0.28), name='Halo')
+    return b
+
+
+def boss_chesed(b):
+    # White central unit with black halo disc and glowing orange arena rings
+    m = _pal(b)
+    b.add(b.cylinder(0.52, 0.52, 0.06, seg=24), m['dark'], pos=(0, 1.00, 0.34), rot=quat(90, (1, 0, 0)), name='DarkHaloDisc')
+    b.add(b.box(0.42, 0.62, 0.30), m['white'], pos=(0, 1.00, 0), name='Torso')
+    b.add(b.box(0.30, 0.24, 0.28), m['white'], pos=(0, 1.46, -0.02), name='Head')
+    b.add(b.box(0.24, 0.08, 0.05), m['orange'], pos=(0, 1.45, -0.17), name='Visor')
+    for sx in (-1, 1):
+        b.add(b.box(0.14, 0.50, 0.16), m['white'], pos=(sx * 0.32, 1.00, 0), name='Arm')
+        b.add(b.box(0.12, 0.42, 0.14), m['dark'], pos=(sx * 0.12, 0.40, 0), name='Leg')
+    b.add(b.torus(0.88, 0.026), m['orange'], pos=(0, 0.20, 0), name='ArenaRing1')
+    b.add(b.torus(0.64, 0.020), m['orange'], pos=(0, 0.36, 0), name='ArenaRing2')
+    b.add(b.torus(1.05, 0.018), m['gold'], pos=(0, 0.14, 0), name='ArenaRing3')
+    return b
+
+
+def boss_kether(b):
+    # White/cream cube with orange holo circuit grid and four corner thruster wheels
+    m = _pal(b, white=(0.97, 0.96, 0.92))
+    b.add(b.box(0.84, 0.84, 0.84), m['white'], pos=(0, 0.94, 0), rot=quat(10, (0, 1, 0)), name='CoreCube')
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            b.add(b.box(0.30, 0.06, 0.06), m['orange'], pos=(sx * 0.22, 0.94 + sy * 0.22, -0.44), name='PanelLine')
+    # Holographic circuit frame
+    for sx in (-1, 1):
+        b.add(b.box(0.045, 1.15, 0.045), m['orange'], pos=(sx * 0.62, 1.48, -0.36), name='HoloVert')
+    for sy in (-1, 1):
+        b.add(b.box(1.28, 0.045, 0.045), m['orange'], pos=(0, 1.48 + sy * 0.57, -0.36), name='HoloHoriz')
+    b.add(b.box(0.90, 0.035, 0.035), m['orange'], pos=(0, 1.48, -0.36), name='HoloCross')
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            b.add(b.cylinder(0.14, 0.14, 0.08, seg=12), m['dark'], pos=(sx * 0.62, 0.72 + sy * 0.40, 0.26),
+                  rot=quat(90, (1, 0, 0)), name='Wheel')
+            b.add(b.torus(0.11, 0.018), m['white'], pos=(sx * 0.62, 0.72 + sy * 0.40, 0.30), name='WheelRing')
+    return b
+
+
+def boss_geburah(b):
+    # Cream heavy mecha with long horizontal twin cannons and orange starburst halo
+    m = _pal(b, white=(0.92, 0.88, 0.80))
+    b.add(b.box(0.92, 0.62, 0.62), m['white'], pos=(0, 1.02, 0), name='Chest')
+    b.add(b.box(0.42, 0.12, 0.66), m['orange'], pos=(0, 1.04, -0.02), name='EnergyStripe')
+    b.add(b.box(0.36, 0.28, 0.32), m['dark'], pos=(0, 1.48, -0.04), name='Head')
+    b.add(b.box(0.24, 0.07, 0.05), m['orange'], pos=(0, 1.48, -0.22), name='Visor')
+    for sx in (-1, 1):
+        b.add(b.box(0.42, 0.40, 0.60), m['white'], pos=(sx * 0.66, 1.16, 0), rot=quat(sx * -10, (0, 0, 1)), name='Shoulder')
+        b.add(b.cylinder(0.13, 0.17, 1.35, seg=10), m['white'], pos=(sx * 1.02, 0.98, -0.15),
+              rot=quat(90, (0, 0, 1)), name='LongCannon')
+        b.add(b.cylinder(0.09, 0.09, 0.30, seg=10), m['orange'], pos=(sx * 1.72, 0.98, -0.15),
+              rot=quat(90, (0, 0, 1)), name='Muzzle')
+    star_halo(b, m['orange'], 1.16, 0.42, R=0.56, spikes=10)
+    return b
+
+
+def boss_hod(b):
+    # Central white/orange core with two tall cylindrical thruster pods and golden halo
+    m = _pal(b, white=(0.96, 0.95, 0.92))
+    b.add(b.box(0.68, 0.52, 0.48), m['white'], pos=(0, 1.06, 0), name='CoreBody')
+    b.add(b.sphere(0.17), m['orange'], pos=(0, 1.08, -0.26), name='OrangeEye')
+    b.add(b.torus(0.24, 0.028), m['gold'], pos=(0, 1.08, -0.26), name='EyeRing')
+    b.add(b.box(0.34, 0.20, 0.28), m['white'], pos=(0, 1.46, 0), name='Head')
+    b.add(b.torus(0.30, 0.025), m['gold'], pos=(0, 1.66, 0.22), name='Halo')
+    for sx in (-1, 1):
+        b.add(b.cylinder(0.20, 0.24, 0.78, seg=14), m['white'], pos=(sx * 0.82, 1.16, 0), name='PodUpper')
+        b.add(b.cylinder(0.22, 0.18, 0.46, seg=14), m['orange'], pos=(sx * 0.82, 0.54, 0), name='PodExhaust')
+        b.add(b.torus(0.22, 0.026), m['dark'], pos=(sx * 0.82, 1.34, 0), name='PodRing')
+        b.add(b.box(0.24, 0.16, 0.34), m['white'], pos=(sx * 0.50, 0.92, 0), name='Connector')
+    return b
+
+
+def boss_tiphareth(b):
+    # White/pink tiered tower with three orange chevron stripes, halo and dark side pods
+    m = _pal(b, white=(0.98, 0.96, 0.97))
+    b.add(b.cylinder(0.42, 0.58, 1.10, seg=10), m['white'], pos=(0, 0.92, 0), name='TowerBody')
+    b.add(b.cylinder(0.30, 0.40, 0.42, seg=10), m['pink'], pos=(0, 1.62, 0), name='CrownBody')
+    for i, y in enumerate((0.72, 1.00, 1.28)):
+        b.add(b.box(0.68 - i * 0.10, 0.06, 0.10), m['orange'], pos=(0, y, -0.46 + i * 0.04), name='ChevronL')
+        b.add(b.box(0.24, 0.06, 0.10), m['orange'], pos=(-0.24, y + 0.08, -0.46 + i * 0.04), rot=quat(-38, (0, 0, 1)), name='ChevronTipL')
+        b.add(b.box(0.24, 0.06, 0.10), m['orange'], pos=(0.24, y + 0.08, -0.46 + i * 0.04), rot=quat(38, (0, 0, 1)), name='ChevronTipR')
+    b.add(b.torus(0.62, 0.024), m['orange'], pos=(0, 1.10, 0.36), name='HaloRing')
+    for sx in (-1, 1):
+        b.add(b.sphere(0.16), m['dark'], pos=(sx * 0.68, 0.60, 0.12), name='SidePod')
+        b.add(b.sphere(0.08), m['orange'], pos=(sx * 0.68, 0.60, -0.02), name='PodLight')
+    return b
+
+
+CUSTOM_BOSS = dict(
+    Binah=boss_binah, Chokmah=boss_chokmah, Chesed=boss_chesed, Kether=boss_kether,
+    Geburah=boss_geburah, Hod=boss_hod, Tiphareth=boss_tiphareth,
+)
+
+
+def custom_boss(name, primary, secondary, glow, style):
+    b = MeshBuilder()
+    if name in CUSTOM_BOSS:
+        return CUSTOM_BOSS[name](b).write(os.path.join(OUT, name + '.glb'))
+    return mecha_model(name, primary, secondary, glow, style)
+
 NPCS = [
     ('Ein', (0.98, 0.72, 0.30), 0.26, False, True, True, True),
     ('Sof', (0.42, 0.90, 0.84), 0.30, False, True, True, True),
@@ -322,5 +468,5 @@ if __name__ == '__main__':
     for args in NPCS:
         total += npc_model(*args)
     for args in BOSSES:
-        total += mecha_model(*args)
+        total += custom_boss(*args)
     print('Generated %d GLB models (%d KB) in %s' % (len(NPCS) + len(BOSSES), total // 1024, OUT))
