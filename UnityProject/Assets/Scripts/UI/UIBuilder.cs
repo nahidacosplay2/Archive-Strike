@@ -180,6 +180,35 @@ namespace ArchiveStrike
             tex.SetPixels(px); tex.Apply();
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
         }
+        static Sprite MakeGradientSprite(int size)
+        {
+            var tex = new Texture2D(4, size, TextureFormat.RGBA32, false);
+            var px = new Color[4 * size];
+            for (int y = 0; y < size; y++)
+            {
+                float t = (float)y / size; // 0 bottom -> 1 top
+                Color c = t > 0.52f && t < 0.57f
+                    ? new Color(0.55f, 0.86f, 1f)
+                    : Color.Lerp(new Color(0.48f, 0.72f, 0.94f), new Color(0.90f, 0.97f, 1f), Mathf.Clamp01((t - 0.5f) * 2f));
+                if (t <= 0.5f) c = Color.Lerp(new Color(0.72f, 0.89f, 1f), new Color(0.48f, 0.72f, 0.94f), t * 2f);
+                for (int x = 0; x < 4; x++) px[y * 4 + x] = c;
+            }
+            tex.SetPixels(px); tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, 4, size), new Vector2(0.5f, 0.5f));
+        }
+        static Sprite MakeAngledSprite(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var px = new Color[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float maxX = 1f - 0.12f * (1f - (float)y / size);
+                    px[y * size + x] = (x / (float)size <= maxX) ? new Color(1, 1, 1, 1) : new Color(1, 1, 1, 0);
+                }
+            tex.SetPixels(px); tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        }
         static void Place(GameObject go, float x, float y, float w, float h)
         {
             var r = go.GetComponent<RectTransform>();
@@ -220,57 +249,106 @@ namespace ArchiveStrike
         public void BuildMainMenu()
         {
             for (int i = screenRoot.childCount - 1; i >= 0; i--) Destroy(screenRoot.GetChild(i).gameObject);
-            var bg = ImageNode(screenRoot, "SkyBG", new Color(0.74f, 0.90f, 1f));
-            Stretch(bg);
-            var grid = TextNode(screenRoot, "Stars", "✦   ✧      ✦        ✧        ✦      ✧", 34, new Color(1, 1, 1, 0.65f));
-            Stretch(grid);
-            grid.GetComponent<Text>().alignment = TextAnchor.UpperCenter;
+            var sky = ImageNode(screenRoot, "SkyBG", new Color(0.85f, 0.95f, 1f), MakeGradientSprite(128));
+            Stretch(sky);
+            var horizon = ImageNode(screenRoot, "Horizon", new Color(1f, 1f, 1f, 0.75f));
+            Place(horizon, 0, 0, 1600, 3);
+            var x1 = TextNode(screenRoot, "CyanX1", "✕", 180, new Color(0.35f, 0.88f, 1f, 0.65f));
+            Place(x1, -640, 250, 220, 220);
+            var x2 = TextNode(screenRoot, "CyanX2", "✕", 240, new Color(0.35f, 0.88f, 1f, 0.35f));
+            Place(x2, 620, -230, 260, 260);
+            var ring = TextNode(screenRoot, "HaloRing", "◯", 420, new Color(0.45f, 0.90f, 1f, 0.38f), TextAnchor.MiddleCenter);
+            Place(ring, 40, 20, 420, 420);
 
-            // Top bar
-            var brand = TextNode(screenRoot, "Brand", "✦ ARCHIVE STRIKE   ·   KIVOTOS HYPER-SHOOTER", 30, blueDark);
-            Place(brand, -260, 395, 780, 50);
+            // Angled top-left logo badge
+            var badge = ImageNode(screenRoot, "BrandBadge", new Color(0.04f, 0.24f, 0.52f), MakeAngledSprite(128));
+            Place(badge, -575, 390, 440, 76);
+            var stripe = ImageNode(badge.transform, "CyanStripe", new Color(0.20f, 0.85f, 1f));
+            Place(stripe, -210, 0, 8, 76);
+            var brand = TextNode(badge.transform, "Brand", "AS   ARCHIVE STRIKE", 28, white);
+            Place(brand, -30, 10, 350, 38);
             brand.GetComponent<Text>().fontStyle = FontStyle.Bold;
-            var net = TextNode(screenRoot, "NetStatus", WebSocketClient.Instance.IsConnected ? "● ОНЛАЙН · Сервер Кивотоса" : "● ЛОКАЛЬНО · Сервер не подключён", 17, blue);
-            Place(net, 520, 397, 360, 34);
+            var tag = TextNode(badge.transform, "Tag", "KIVOTOS BATTLEGROUND  ·  MUI-4", 12, new Color(0.62f, 0.92f, 1f));
+            Place(tag, -20, -20, 350, 24);
 
-            // Left hero panel
-            var left = Panel(screenRoot, "LeftPanel", white, roundSprite);
-            Place(left, -290, 0, 780, 690);
-            var title = TextNode(left.transform, "Title", "НАЧАТЬ БОЙ", 27, blueDark);
-            Place(title, -210, 290, 300, 40);
+            // Top-right floating glass icon dock
+            var dockTop = Panel(screenRoot, "TopDock", new Color(1f, 1f, 1f, 0.88f), pillSprite);
+            Place(dockTop, 560, 392, 440, 56);
+            Button(dockTop.transform, "✦ Персонажи", () => BuildCharacterSelect(), new Color(0.90f, 0.96f, 1f, 0.9f), 15, blueDark);
+            Place(dockTop.transform.Find("Btn_✦ Персонажи").gameObject, -110, 0, 190, 40);
+            Button(dockTop.transform, "🚪", () => BuildRooms(), new Color(0.90f, 0.96f, 1f, 0.9f), 19, blueDark);
+            Place(dockTop.transform.Find("Btn_🚪").gameObject, 30, 0, 52, 40);
+            Button(dockTop.transform, "⚙", () => BuildSettings(), new Color(0.90f, 0.96f, 1f, 0.9f), 19, blueDark);
+            Place(dockTop.transform.Find("Btn_⚙").gameObject, 95, 0, 52, 40);
+            Button(dockTop.transform, "♪", () => Audio.VoiceManager.Instance.PlayVoice(SelectedSkin.VoiceKey, "Gachaget"),
+                new Color(0.90f, 0.96f, 1f, 0.9f), 19, blueDark);
+            Place(dockTop.transform.Find("Btn_♪").gameObject, 160, 0, 52, 40);
+            var net = TextNode(screenRoot, "NetStatus", WebSocketClient.Instance.IsConnected ? "● ОНЛАЙН · Сервер Кивотоса" : "● ЛОКАЛЬНО · Игра с ботами", 15, blue);
+            Place(net, 570, 345, 400, 28);
+            net.GetComponent<Text>().alignment = TextAnchor.MiddleRight;
+
+            // Left glass command deck
+            var left = Panel(screenRoot, "LeftPanel", new Color(1f, 1f, 1f, 0.82f), roundSprite);
+            Place(left, -360, -10, 700, 690);
+            var accent = ImageNode(left.transform, "NeonTrim", new Color(0.20f, 0.85f, 1f));
+            Place(accent, 0, 340, 660, 4);
+            var title = TextNode(left.transform, "Title", "✦ КОМАНДНЫЙ ЦЕНТР", 24, blueDark);
+            Place(title, -160, 295, 340, 40);
             title.GetComponent<Text>().fontStyle = FontStyle.Bold;
+            var sub = TextNode(left.transform, "Sub", "ULTRAKILL × KIVOTOS BATTLEGROUND", 12, blue);
+            Place(sub, 185, 300, 250, 28);
+            sub.GetComponent<Text>().alignment = TextAnchor.MiddleRight;
 
             var s = SelectedSkin;
             var hero = Panel(left.transform, "HeroCard", blueSoft, roundSprite);
-            Place(hero, 0, 175, 700, 170);
+            Place(hero, 0, 180, 650, 160);
             var swatch = ImageNode(hero.transform, "Swatch", s.Accent, roundSprite);
-            Place(swatch, -275, 0, 110, 110);
+            Place(swatch, -255, 0, 106, 106);
             var initial = TextNode(swatch.transform, "Initial", s.Character.Length > 0 ? s.Character.Substring(0, 1) : "A", 48, white, TextAnchor.MiddleCenter);
             Stretch(initial);
-            var hName = TextNode(hero.transform, "HeroName", s.Display + "  [" + s.Tier + "]", 23, blueDark);
-            Place(hName, 105, 42, 440, 38);
+            var hName = TextNode(hero.transform, "HeroName", s.Display + "  [" + s.Tier + "]", 22, blueDark);
+            Place(hName, 80, 45, 430, 36);
             hName.GetComponent<Text>().fontStyle = FontStyle.Bold;
-            var hRole = TextNode(hero.transform, "HeroRole", s.Role + "\n" + s.Weapon + " · " + s.Ex, 15, blue);
-            Place(hRole, 110, -18, 440, 68);
-            Button(hero.transform, "Сменить", () => BuildCharacterSelect(), blue, 16);
-            Place(hero.transform.Find("Btn_Сменить").gameObject, 275, -50, 125, 38);
+            var hRole = TextNode(hero.transform, "HeroRole", s.Role + "\n" + s.Weapon + " · " + s.Ex, 14, blue);
+            Place(hRole, 85, -15, 430, 68);
+            Button(hero.transform, "Сменить", () => BuildCharacterSelect(), blue, 15);
+            Place(hero.transform.Find("Btn_Сменить").gameObject, 250, -52, 120, 36);
 
-            var quick = Button(left.transform, "⚡ БЫСТРАЯ ИГРА · РАНДОМ", () => QuickPlay(), blue, 24);
-            Place(quick, 0, 25, 700, 76);
-            var setup = Button(left.transform, "⚔ Настроить матч", () => BuildSetup(), new Color(0.55f, 0.81f, 1f), 21, blueDark);
-            Place(setup, -170, -75, 340, 74);
-            var rooms = Button(left.transform, "🚪 Комнаты по коду", () => BuildRooms(), pink, 21);
-            Place(rooms, 170, -75, 340, 74);
-            var local = Button(left.transform, "💻 Локально с ботами", () => StartLocal(), new Color(0.63f, 0.86f, 1f), 20, blueDark);
-            Place(local, -170, -170, 340, 70);
-            var train = Button(left.transform, "◈ Тренировка", () => StartTraining(), new Color(0.77f, 0.90f, 1f), 20, blueDark);
-            Place(train, 170, -170, 340, 70);
-            var chars = Button(left.transform, "✦ Выбор из 289 моделей и стилей →", () => BuildCharacterSelect(), blueSoft, 19, blueDark);
-            Place(chars, 0, -255, 700, 56);
+            var quick = Button(left.transform, "⚡ БЫСТРАЯ ИГРА · РАНДОМ", () => QuickPlay(), blue, 23);
+            Place(quick, 0, 35, 650, 76);
+            var setup = Button(left.transform, "⚔ Настроить матч", () => BuildSetup(), new Color(0.55f, 0.81f, 1f), 20, blueDark);
+            Place(setup, -160, -65, 320, 72);
+            var rooms = Button(left.transform, "🚪 Комнаты по коду", () => BuildRooms(), pink, 20);
+            Place(rooms, 160, -65, 320, 72);
+            var local = Button(left.transform, "💻 Локально с ботами", () => StartLocal(), new Color(0.63f, 0.86f, 1f), 19, blueDark);
+            Place(local, -160, -158, 320, 70);
+            var train = Button(left.transform, "◈ Тренировка", () => StartTraining(), new Color(0.77f, 0.90f, 1f), 19, blueDark);
+            Place(train, 160, -158, 320, 70);
+            var chars = Button(left.transform, "✦ Выбор из " + GeneratedCatalog.ModelCount + " моделей и стилей →", () => BuildCharacterSelect(), blueSoft, 18, blueDark);
+            Place(chars, 0, -245, 650, 54);
+            var stats = TextNode(left.transform, "Stats", GeneratedCatalog.ModelCount + " GLB  ·  " + GeneratedContent.CharacterCount +
+                " героев  ·  " + GeneratedContent.Maps.Length + " карт  ·  " + GeneratedContent.Modes.Length +
+                " режимов  ·  " + GeneratedContent.Formats.Length + " форматов", 14, blue);
+            Place(stats, 0, -295, 650, 30);
+            stats.GetComponent<Text>().alignment = TextAnchor.MiddleCenter;
 
-            // Right info panel
-            var right = Panel(screenRoot, "RightPanel", white, roundSprite);
-            Place(right, 390, 0, 560, 690);
+            // Right floating character emblem + Game Mode card
+            var emblem = ImageNode(screenRoot, "HeroEmblem", s.Accent, roundSprite);
+            Place(emblem, 255, 285, 98, 98);
+            var emText = TextNode(emblem.transform, "Initial", s.Character.Length > 0 ? s.Character.Substring(0, 1) : "A", 38, white, TextAnchor.MiddleCenter);
+            Stretch(emText);
+            var emTag = TextNode(emblem.transform, "Tag", "EXPERIENCE · " + s.Tier, 10, white, TextAnchor.MiddleCenter);
+            Place(emTag, 0, -58, 170, 20);
+            var gm = Button(screenRoot, "🎮 GAME MODE", () => BuildSetup(), blue, 22);
+            Place(gm, 365, 130, 260, 145);
+            var gmNum = TextNode(gm.transform, "Count", GeneratedContent.Modes.Length + "\n" + GeneratedContent.Maps.Length + " КАРТ · 1v1 → 5v5", 17, white, TextAnchor.MiddleCenter);
+            Place(gmNum, 0, -30, 240, 74);
+
+            // Right info panel (cute futuristic glass)
+            var right = Panel(screenRoot, "RightPanel", new Color(1f, 1f, 1f, 0.78f), roundSprite);
+            Place(right, 400, -65, 540, 570);
+            var rTrim = ImageNode(right.transform, "NeonTrim", new Color(0.20f, 0.85f, 1f));
+            Place(rTrim, 0, 280, 500, 4);
             var info = TextNode(right.transform, "Info",
                 "🚀 ДВИЖЕНИЕ\n" +
                 "SPACE на приземлении = распрыжка (bhop) до 17.5 м/с · Shift рывок · Ctrl скольжение. " +
@@ -282,14 +360,35 @@ namespace ArchiveStrike
                 "WASD · Мышь · ЛКМ огонь · ПКМ EX · Q рывок · E взрыв · V удар-отброс · R перезарядка · " +
                 "T вид от 3-го лица (твоя моделька!) · M звук · ESC пауза\n\n" +
                 "🌐 ОНЛАЙН БЕСПЛАТНО\n" +
-                "Node.js WebSocket-ретранслятор на Render/Fly.io + GitHub Pages для веб-сборки. " +
-                "Unity и браузер играют в одной комнате. Без сервера — локально с ботами.\n\n" +
-                "Фан-игра, бесплатна. Все " + GeneratedCatalog.ModelCount + " GLB из BlueArchiveModels-main. " +
-                "Голоса: bluearchive.wiki (ogg).",
-                16, blueDark, TextAnchor.UpperLeft);
-            Place(info, 0, 0, 510, 620);
-            Button(right.transform, "⚙ Настройки", () => BuildSettings(), blueSoft, 18, blueDark);
-            Place(right.transform.Find("Btn_⚙ Настройки").gameObject, 0, -305, 240, 44);
+                "Node.js WebSocket-ретранслятор на Render/Fly.io + GitHub Pages. Unity и браузер играют в одной комнате. Без сервера — локально с ботами.\n\n" +
+                "Фан-игра, бесплатна. Все " + GeneratedCatalog.ModelCount + " GLB из BlueArchiveModels-main. Голоса: bluearchive.wiki (ogg).",
+                15, blueDark, TextAnchor.UpperLeft);
+            Place(info, 0, 10, 495, 500);
+
+            // Frosted "update available" badge
+            var upd = Panel(screenRoot, "UpdateCard", new Color(0.05f, 0.25f, 0.52f, 0.80f), roundSprite);
+            Place(upd, -620, -330, 320, 92);
+            var updTop = TextNode(upd.transform, "Upd1", "✦ UPDATE AVAILABLE", 12, new Color(0.56f, 0.91f, 1f));
+            Place(updTop, -20, 22, 270, 24);
+            var updVer = TextNode(upd.transform, "Upd2", "MUI-4 · v2.0   (" + GeneratedContent.Maps.Length + " карт)", 19, white);
+            Place(updVer, -20, -10, 270, 32);
+            updVer.GetComponent<Text>().fontStyle = FontStyle.Bold;
+
+            // Bottom rounded dock
+            var dock = Panel(screenRoot, "BottomDock", new Color(1f, 1f, 1f, 0.92f), roundSprite);
+            Place(dock, 0, -405, 1520, 66);
+            Button(dock.transform, "▶ Играть", () => QuickPlay(), blue, 17);
+            Place(dock.transform.Find("Btn_▶ Играть").gameObject, -490, 0, 200, 48);
+            Button(dock.transform, "⚔ Матч", () => BuildSetup(), blueSoft, 17, blueDark);
+            Place(dock.transform.Find("Btn_⚔ Матч").gameObject, -250, 0, 190, 48);
+            Button(dock.transform, "✦ Персонажи", () => BuildCharacterSelect(), blueSoft, 17, blueDark);
+            Place(dock.transform.Find("Btn_✦ Персонажи").gameObject, 0, 0, 210, 48);
+            Button(dock.transform, "🚪 Комнаты", () => BuildRooms(), blueSoft, 17, blueDark);
+            Place(dock.transform.Find("Btn_🚪 Комнаты").gameObject, 250, 0, 200, 48);
+            Button(dock.transform, "⚙ Настройки", () => BuildSettings(), blueSoft, 17, blueDark);
+            Place(dock.transform.Find("Btn_⚙ Настройки").gameObject, 490, 0, 210, 48);
+            var ver = TextNode(dock.transform, "Version", "ARCHIVE STRIKE · MUI-4 2.0.0", 10, new Color(0.42f, 0.56f, 0.72f), TextAnchor.MiddleRight);
+            Place(ver, 690, -46, 260, 18);
         }
 
         void QuickPlay()

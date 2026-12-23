@@ -24,23 +24,37 @@ export class UI {
   addBackground() {
     const bg = document.createElement('div');
     bg.className = 'menu-bg';
-    bg.innerHTML = `<div class="menu-grid"></div><div class="menu-stars">${Array.from({ length: 22 }, (_, i) =>
-      `<span class="menu-star" style="left:${(i * 37 + 11) % 97}%;top:${(i * 23 + 7) % 88}%;animation-delay:${(i % 7) * .6}s">${i % 3 === 0 ? '✦' : '✧'}</span>`).join('')}</div>`;
+    bg.innerHTML = `
+      <div class="menu-grid"></div>
+      <div class="menu-horizon"></div>
+      <span class="menu-x" style="left:5%;top:-15px;transform:rotate(-18deg) scale(.75)">✕</span>
+      <span class="menu-x" style="left:34%;top:2%;opacity:.55;transform:rotate(12deg) scale(.5)">✕</span>
+      <span class="menu-x" style="right:8%;bottom:12%;opacity:.35;transform:rotate(-10deg) scale(.9)">✕</span>
+      <div class="menu-ring" style="left:29%;top:6%;width:520px;height:520px"></div>
+      <div class="menu-stars">${Array.from({ length: 26 }, (_, i) =>
+        `<span class="menu-star" style="left:${(i * 37 + 11) % 97}%;top:${(i * 23 + 7) % 88}%;animation-delay:${(i % 7) * .6}s">${i % 3 === 0 ? '✦' : '✧'}</span>`).join('')}</div>`;
     this.root.appendChild(bg);
     this.bg = bg;
   }
   setBg(visible) { this.bg.style.display = visible ? '' : 'none'; }
   closeOverlays() {
     if (this.roomRefresh) { clearInterval(this.roomRefresh); this.roomRefresh = null; }
-    for (const el of this.root.querySelectorAll('.overlay')) el.remove();
+    for (const el of this.root.querySelectorAll('.overlay, .shell, .hero-3d')) el.remove();
     this.stopPreview();
     this.setBg(false);
   }
   updateNetStatus(online) {
+    const label = online ? 'ОНЛАЙН · Сервер Кивотоса' : 'ЛОКАЛЬНО · Игра с ботами';
     const pill = $('#net-pill');
-    if (!pill) return;
-    pill.classList.toggle('offline', !online);
-    pill.innerHTML = `<span class="dot"></span>${online ? 'ОНЛАЙН · Сервер Кивотоса' : 'ЛОКАЛЬНО · Сервер не подключён'}`;
+    if (pill) {
+      pill.classList.toggle('offline', !online);
+      pill.innerHTML = `<span class="dot"></span>${label}`;
+    }
+    const fut = $('#fut-status');
+    if (fut) {
+      fut.classList.toggle('offline', !online);
+      fut.innerHTML = `<span class="dot"></span>${label}`;
+    }
   }
 
   toast(msg) { this.engine.toast(msg); }
@@ -51,67 +65,78 @@ export class UI {
     this.setBg(true);
     const s = this.selectedSkin;
     const st = this.catalog.stats;
+    const heroStage = document.createElement('div');
+    heroStage.className = 'hero-3d';
+    heroStage.innerHTML = '<div class="hero-glow"></div>';
+    this.root.appendChild(heroStage);
+    this.startPreview(heroStage, true);
+    this.showPreviewModel(s, true);
+
+    const fmt = this.catalog.formats.find(f => f.id === this.setup.format) || this.catalog.formats[3];
     const wrap = document.createElement('div');
-    wrap.className = 'shell';
+    wrap.className = 'shell fut-shell';
     wrap.innerHTML = `
-      <div class="topbar">
-        <div class="brand"><div class="mini-halo">AS</div><div><h1>ARCHIVE STRIKE</h1><div class="tag">Kivotos Hyper-Shooter · Blue Archive fan game</div></div></div>
-        <div class="top-actions">
-          <div class="pill" id="net-pill"><span class="dot"></span>Подключение…</div>
-          <button class="pill" data-go="rooms">🚪 Комнаты</button>
-          <button class="pill" data-go="settings">⚙ Настройки</button>
+      <div class="fut-top">
+        <div class="brand-badge"><div class="halo-chip">AS</div><div><h1>ARCHIVE STRIKE</h1><div class="tag">KIVOTOS BATTLEGROUND · MUI-4</div></div></div>
+        <div class="fut-top-right">
+          <div class="icon-dock">
+            <button class="icon-btn labeled" data-go="characters">✦ Персонажи</button>
+            <button class="icon-btn" data-go="rooms" title="Комнаты">🚪</button>
+            <button class="icon-btn" data-go="settings" title="Настройки">⚙</button>
+            <button class="icon-btn" data-act="voice" title="Голос персонажа">♪</button>
+          </div>
+          <div class="fut-status" id="fut-status"><span class="dot"></span>Подключение…</div>
         </div>
       </div>
-      <div class="hub">
-        <div class="panel">
-          <div class="section-title"><h2>✦ Начать бой</h2><span class="hint">Динамика Ultrakill × Kivotos Battlegrounds</span></div>
-          <div class="hero-card">
-            <div class="hero-avatar" id="hero-avatar"><span style="font-size:28px;font-weight:900;color:#fff">${esc(s.character[0])}</span></div>
-            <div class="hero-info">
-              <h3>${esc(s.display)} <span class="tier-badge">${esc(s.tier)}</span></h3>
-              <div class="role">${esc(s.role)}</div>
-              <div class="desc">${esc(s.weapon)} · ${esc(s.ex)}<br>${esc(s.perks.slice(0, 3).join(' · '))}</div>
-              <div style="margin-top:10px;display:flex;gap:8px">
-                <button class="btn btn-soft btn-sm" data-go="characters">Сменить персонажа</button>
-                <button class="btn btn-soft btn-sm" data-act="voice">♪ Голос</button>
-              </div>
-            </div>
-          </div>
-          <div class="play-grid">
-            <div class="play-tile wide" data-act="quick"><span class="ico">⚡</span><div class="t">БЫСТРАЯ ИГРА · РАНДОМ</div><div class="s">Мгновенный подбор режима, карты и формата · онлайн или с ботами</div></div>
-            <div class="play-tile" data-go="setup"><span class="ico">⚔</span><div class="t">Настроить матч</div><div class="s">Карта, режим, 1v1 → 5v5, время, очки, боты в свою или чужую команду</div></div>
-            <div class="play-tile" data-go="rooms"><span class="ico">🚪</span><div class="t">Комната по коду</div><div class="s">Создай закрытую комнату с паролем или входи по коду друга</div></div>
-            <div class="play-tile" data-act="local"><span class="ico">💻</span><div class="t">Локально с ботами</div><div class="s">Без интернета: распрыжка, ракетные прыжки, взрывы и_ARG боты</div></div>
-            <div class="play-tile" data-act="training"><span class="ico">◈</span><div class="t">Тренировка</div><div class="s">Полигон: бесконечные патроны, настрой ботов, отрабатывай bhop и полёт</div></div>
-          </div>
-          <div class="stat-row">
-            <div class="stat-box"><div class="n">${st.models}</div><div class="l">твоих моделей GLB</div></div>
-            <div class="stat-box"><div class="n">${st.characters}</div><div class="l">персонажей</div></div>
-            <div class="stat-box"><div class="n">${st.maps}</div><div class="l">карт</div></div>
-            <div class="stat-box"><div class="n">${st.modes}</div><div class="l">режимов</div></div>
-            <div class="stat-box"><div class="n">${st.formats}</div><div class="l">форматов</div></div>
+      <div class="fut-main">
+        <div class="glass-deck">
+          <div class="deck-title"><h2>✦ КОМАНДНЫЙ ЦЕНТР</h2><span class="hint">Ultrakill × KBG</span></div>
+          <div class="fut-tile hero" data-act="quick"><div class="ti">⚡</div><div><div class="t">БЫСТРАЯ ИГРА · РАНДОМ</div><div class="s">Мгновенный подбор режима, карты и формата · онлайн или с ботами</div></div></div>
+          <div class="fut-tile" data-go="setup"><div class="ti">⚔</div><div><div class="t">Настроить матч</div><div class="s">${st.maps} карт · 8 режимов · 1v1 → 5v5 · время, очки, боты</div></div></div>
+          <div class="fut-tile" data-go="rooms"><div class="ti">🚪</div><div><div class="t">Комната по коду</div><div class="s">Закрытая комната с паролем или вход по коду друга</div></div></div>
+          <div class="fut-tile" data-act="local"><div class="ti">💻</div><div><div class="t">Локально с ботами</div><div class="s">Без интернета: распрыжка, ракетные прыжки и умные боты</div></div></div>
+          <div class="fut-tile" data-act="training"><div class="ti">◈</div><div><div class="t">Тренировка</div><div class="s">Полигон: бесконечные патроны, bhop, полёт и EX-способности</div></div></div>
+          <div class="fut-stats">
+            <div class="fut-stat"><b>${st.models}</b><span>GLB</span></div>
+            <div class="fut-stat"><b>${st.characters}</b><span>героев</span></div>
+            <div class="fut-stat"><b>${st.maps}</b><span>карт</span></div>
+            <div class="fut-stat"><b>${st.modes}</b><span>режимов</span></div>
+            <div class="fut-stat"><b>${st.formats}</b><span>форматов</span></div>
           </div>
         </div>
-        <div class="panel">
-          <div class="section-title"><h2>✧ Как играть</h2><span class="hint">обновление 1.0</span></div>
-          <div class="ability-box" style="margin-top:0">
-            <div class="ab-t">🚀 Движение & Физика</div>
-            <div class="ab-d"><b>SPACE</b> на приземлении = распрыжка (bhop) с разгоном до 17.5 м/с · <b>Shift</b> рывок · <b>Ctrl</b> скольжение · взрывы (<b>E</b>, бочки, ракеты) отталкивают тебя и врагов: ракетный прыжок и полёт по арене! Прыжковые площадки разбрасывают по карте.</div>
+        <div></div>
+        <div class="fut-right">
+          <div class="hero-emblem" data-go="characters" style="background:linear-gradient(145deg,${s.color},#ffd9f0)" title="${esc(s.display)}">
+            ${esc(s.character[0])}<div class="emblem-tag">EXPERIENCE · ${esc(s.tier)}</div>
           </div>
-          <div class="ability-box">
-            <div class="ab-t">⚡ Арис [Armored] — дисбаланс</div>
-            <div class="ab-d">Полёт (зажми SPACE в воздухе) + удерживай <b>ПКМ</b>: зарядка 0.7с → ОГРОМНЫЙ сквозной лазерный луч 160 урона/сек, пробивает стены и отбрасывает всех. Арис [Горничная] — тройной рывок и рельсовая пика: другой стиль, другая игра!</div>
+          <div class="game-mode-card" data-go="setup">
+            <div class="gm-top">GAME MODE</div>
+            <div class="gm-num">${st.modes}</div>
+            <div class="gm-name">${esc(fmt.name)}</div>
+            <div class="gm-sub">${st.maps} футуристических карт · 1v1 → 5v5</div>
           </div>
-          <div class="ability-box">
-            <div class="ab-t">🎮 Управление</div>
-            <div class="ab-d">WASD · Мышь · ЛКМ огонь · ПКМ EX · Q способность · E взрыв · V удар-отброс · R перезарядка · T вид от 3-го лица (видна твоя моделька!) · M звук · ESC пауза</div>
+          <div class="glass-deck" style="width:100%;padding:13px">
+            <div class="deck-title" style="margin-bottom:7px"><h2>✧ ${esc(s.display)}</h2><span class="hint">${esc(s.tier)}</span></div>
+            <div style="font-size:10px;color:#3ea4ff;font-weight:800">${esc(s.role)}</div>
+            <div style="font-size:9.5px;color:#6d8db1;line-height:1.45;margin:5px 0 8px">${esc(s.weapon)} · ${esc(s.ex)}</div>
+            <div class="fut-info" style="margin-bottom:6px"><div class="ab-t">🚀 Движение</div><div class="ab-d"><b>SPACE</b> — распрыжка / полёт · <b>Shift</b> рывок · <b>E</b> взрыв (ракетный прыжок) · <b>T</b> 3-е лицо</div></div>
+            <div class="fut-info"><div class="ab-t">⚡ Арис [Armored]</div><div class="ab-d">Полёт + удерживай <b>ПКМ</b> → ОГРОМНЫЙ сквозной лазерный луч; пробивает стены и отбрасывает врагов.</div></div>
           </div>
-          <div class="ability-box">
-            <div class="ab-t">🌐 Онлайн на бесплатном хостинге</div>
-            <div class="ab-d">Сервер-ретранслятор на Node.js (Render / Fly.io бесплатно) + клиент на Unity и в браузере. Если сервер не запущен — игра работает локально с ботами.</div>
-          </div>
-          <div class="footer-note">Фан-игра, полностью бесплатна, без монетизации. Все 289 моделей загружаются из вашей папки <b>BlueArchiveModels-main</b>. Голоса — с bluearchive.wiki (ogg). Не является официальным продуктом Nexon.</div>
         </div>
+      </div>
+      <div class="update-card">
+        <div class="uc-top">✦ UPDATE AVAILABLE</div>
+        <div class="uc-ver">MUI-4 · v2.0</div>
+        <div class="uc-bar"><div></div></div>
+        <div class="uc-sub">${st.maps} карт · ${st.models} моделей · онлайн + локально · бесплатно</div>
+      </div>
+      <div class="bottom-dock">
+        <button class="dock-tab active" data-act="quick"><span class="ic">▶</span><span class="lb">Играть</span></button>
+        <button class="dock-tab" data-go="setup"><span class="ic">⚔</span><span class="lb">Матч</span></button>
+        <button class="dock-tab" data-go="characters"><span class="ic">✦</span><span class="lb">Персонажи</span></button>
+        <button class="dock-tab" data-go="rooms"><span class="ic">🚪</span><span class="lb">Комнаты</span></button>
+        <button class="dock-tab" data-go="settings"><span class="ic">⚙</span><span class="lb">Настройки</span></button>
+        <div class="dock-version">ARCHIVE STRIKE · MUI-4 2.0.0</div>
       </div>`;
     this.root.appendChild(wrap);
     this.updateNetStatus(this.engine.net.isOnline);
@@ -243,63 +268,83 @@ export class UI {
       <div class="perk-list">${s.perks.map(p => `<span class="perk ${/Полёт|ЛАЗЕР|ПОЛЁТ|Гигантск/.test(p) ? 'gold' : ''}">${esc(p)}</span>`).join('')}</div>`;
   }
 
-  startPreview(stage) {
-    this.stopPreview();
+  startPreview(stage, hero = false) {
+    if (!hero) this.stopPreview();
+    else if (this.heroPreview) this.stopPreview();
+    const key = hero ? 'heroPreview' : 'preview';
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.setSize(stage.clientWidth, stage.clientHeight);
     stage.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xb8dcff, 1.7));
-    const dl = new THREE.DirectionalLight(0xffffff, 1.3);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xb8dcff, hero ? 2.0 : 1.7));
+    const dl = new THREE.DirectionalLight(0xffffff, hero ? 1.6 : 1.3);
     dl.position.set(3, 6, 4);
     scene.add(dl);
-    const cam = new THREE.PerspectiveCamera(36, stage.clientWidth / stage.clientHeight, 0.1, 20);
-    cam.position.set(0, 1.15, 3.4);
-    cam.lookAt(0, 0.95, 0);
-    const ped = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.85, 0.98, 0.12, 32),
-      new THREE.MeshStandardMaterial({ color: 0x66c2ff, emissive: 0x3ea4ff, emissiveIntensity: 0.25 })
-    );
-    ped.position.y = -0.06;
-    scene.add(ped);
-    this.preview = { renderer, scene, cam, stage, inst: null, rot: 0, drag: false, lastX: 0, alive: true };
+    if (hero) {
+      const rim = new THREE.DirectionalLight(0x7ce6ff, 1.1);
+      rim.position.set(-4, 3, -3);
+      scene.add(rim);
+    }
+    const cam = new THREE.PerspectiveCamera(hero ? 34 : 36, stage.clientWidth / stage.clientHeight, 0.1, 30);
+    if (hero) {
+      cam.position.set(0, 1.18, 2.55);
+      cam.lookAt(0, 1.02, 0);
+    } else {
+      cam.position.set(0, 1.15, 3.4);
+      cam.lookAt(0, 0.95, 0);
+      const ped = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.85, 0.98, 0.12, 32),
+        new THREE.MeshStandardMaterial({ color: 0x66c2ff, emissive: 0x3ea4ff, emissiveIntensity: 0.25 })
+      );
+      ped.position.y = -0.06;
+      scene.add(ped);
+    }
+    this[key] = { renderer, scene, cam, stage, inst: null, rot: hero ? -0.25 : 0, drag: false, lastX: 0, alive: true };
+    const p = this[key];
     const dragMove = e => {
-      if (!this.preview || !this.preview.drag) return;
-      this.preview.rot += (e.clientX - this.preview.lastX) * 0.012;
-      this.preview.lastX = e.clientX;
+      if (!p.drag) return;
+      p.rot += (e.clientX - p.lastX) * 0.012;
+      p.lastX = e.clientX;
     };
-    renderer.domElement.addEventListener('mousedown', e => { this.preview.drag = true; this.preview.lastX = e.clientX; });
-    window.addEventListener('mouseup', () => { if (this.preview) this.preview.drag = false; });
-    window.addEventListener('mousemove', dragMove);
+    if (!hero) {
+      renderer.domElement.addEventListener('mousedown', e => { p.drag = true; p.lastX = e.clientX; });
+      window.addEventListener('mouseup', () => { if (this[key]) this[key].drag = false; });
+      window.addEventListener('mousemove', dragMove);
+    }
     const tick = () => {
-      if (!this.preview || !this.preview.alive) return;
+      if (!this[key] || !this[key].alive) return;
       requestAnimationFrame(tick);
-      if (!this.preview.drag) this.preview.rot += 0.006;
-      if (this.preview.inst) {
-        this.preview.inst.root.rotation.y = this.preview.rot;
-        this.preview.inst.update(1 / 60, { speed: 0 });
+      if (!p.drag) p.rot += hero ? 0.004 : 0.006;
+      if (p.inst) {
+        p.inst.root.rotation.y = p.rot;
+        p.inst.update(1 / 60, { speed: 0 });
       }
-      this.preview.renderer.render(this.preview.scene, this.preview.cam);
+      p.renderer.render(p.scene, p.cam);
     };
     tick();
+    return p;
   }
-  async showPreviewModel(s) {
-    const p = this.preview;
+  async showPreviewModel(s, hero = false) {
+    const key = hero ? 'heroPreview' : 'preview';
+    const p = this[key];
     if (!p) return;
     const badge = $('#preview-badge', p.stage);
     if (badge) badge.textContent = '✦ ' + s.display;
     const inst = await spawnModel(s.file);
-    if (!this.preview || this.preview !== p) { inst.dispose(); return; }
+    if (!this[key] || this[key] !== p) { inst.dispose(); return; }
     if (p.inst) { p.scene.remove(p.inst.root); p.inst.dispose(); }
     p.inst = inst;
     p.scene.add(inst.root);
   }
   stopPreview() {
-    if (!this.preview) return;
-    this.preview.alive = false;
-    try { this.preview.renderer.dispose(); this.preview.renderer.domElement.remove(); } catch (_) {}
-    this.preview = null;
+    for (const key of ['preview', 'heroPreview']) {
+      const p = this[key];
+      if (!p) continue;
+      p.alive = false;
+      try { p.renderer.dispose(); p.renderer.domElement.remove(); } catch (_) {}
+      this[key] = null;
+    }
   }
 
   // ------------------------------------------------------------ Play setup

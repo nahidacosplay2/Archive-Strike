@@ -710,6 +710,118 @@ def build_maps():
         add(id, name, subtitle, min_p, max_p, sky, ground, accent, spawnsA, spawnsB, spawnsFfa,
             boxes, pads, barrels, flags=flags, points=points)
 
+    # ------------------------------------------------------------------------
+    # Futuristic cute academy arenas (glass, holo grids, energy bridges, towers)
+    # ------------------------------------------------------------------------
+    def future_map(id, name, subtitle, size, sky, ground, accent, wall, glass, towers=4):
+        hx = size
+        hz = int(size * 1.12)
+        W, D = hx * 2, hz * 2
+        boxes = []
+        boxes.append(rect(0, -0.5, 0, W, 1, D, ground))
+        # Holographic floor grid (decor only)
+        for gx in range(-hx + 5, hx, 7):
+            boxes.append(rect(gx, 0.02, 0, 0.09, 0.04, D - 2, accent, 'decor'))
+        for gz in range(-hz + 5, hz, 7):
+            boxes.append(rect(0, 0.02, gz, W - 2, 0.04, 0.09, accent, 'decor'))
+        # Perimeter glass barriers with glowing top rail
+        boxes.append(rect(0, 2.0, -hz, W, 4.0, 0.9, wall, 'wall'))
+        boxes.append(rect(0, 2.0, hz, W, 4.0, 0.9, wall, 'wall'))
+        boxes.append(rect(-hx, 2.0, 0, 0.9, 4.0, D, wall, 'wall'))
+        boxes.append(rect(hx, 2.0, 0, 0.9, 4.0, D, wall, 'wall'))
+        for z in (-hz, hz):
+            boxes.append(rect(0, 4.05, z, W - 1, 0.2, 1.0, accent, 'decor'))
+        for x in (-hx, hx):
+            boxes.append(rect(x, 4.05, 0, 1.0, 0.2, D - 1, accent, 'decor'))
+        for bx in (-int(hx * 0.5), 0, int(hx * 0.5)):
+            for z in (-hz + 0.55, hz - 0.55):
+                boxes.append(rect(bx, 2.2, z, 3.0, 2.8, 0.12, glass, 'window'))
+                boxes.append(rect(bx, 3.7, z, 3.2, 0.16, 0.14, accent, 'decor'))
+
+        # Team bases: glowing landing pads + energy arch frame (decor)
+        base_z = hz - 5
+        for sgn, c in ((-1, '#2c9cff'), (1, '#ff6299')):
+            boxes.append(rect(0, 0.45, sgn * base_z, min(16, hx * 0.95), 0.9, 7, wall))
+            boxes.append(rect(0, 0.94, sgn * base_z, min(15, hx * 0.9), 0.08, 6, c, 'decor'))
+            for sx in (-1, 1):
+                boxes.append(rect(sx * min(8, hx * 0.45), 2.6, sgn * (base_z - 3.2), 0.35, 3.4, 0.35, accent, 'decor'))
+            boxes.append(rect(0, 4.3, sgn * (base_z - 3.2), min(16.4, hx * 0.98), 0.3, 0.35, accent, 'decor'))
+
+        # Central holo core: raised dais + floating glowing crystal (decor)
+        cs = max(8, int(hx * 0.40))
+        boxes.append(rect(0, 0.95, 0, cs, 1.9, cs, glass))
+        boxes.append(rect(0, 1.96, 0, cs + 0.5, 0.12, cs + 0.5, accent, 'decor'))
+        boxes.append(rect(0, 2.75, 0, 1.4, 1.2, 1.4, '#ffffff', 'window'))
+        boxes.append(rect(0, 3.55, 0, 0.7, 0.5, 0.7, accent, 'lantern'))
+        for sgn in (-1, 1):
+            boxes.append(rect(0, 0.35, sgn * (cs / 2 + 1.1), cs * 0.45, 0.7, 2.2, ground))
+        # Two elevated energy bridges on flanks (reachable via jump pads)
+        br_x = int(hx * 0.58)
+        for sgn in (-1, 1):
+            boxes.append(rect(sgn * br_x, 2.1, 0, 3.2, 0.4, min(14, hz * 0.62), glass))
+            boxes.append(rect(sgn * br_x, 2.35, 0, 3.4, 0.1, min(14, hz * 0.62), accent, 'decor'))
+
+        # Corner glass towers with roof platforms
+        for i in range(towers):
+            tx = (-1 if i % 2 == 0 else 1) * int(hx * 0.76)
+            tz = (-1 if i < 2 else 1) * int(hz * 0.62)
+            boxes.append(rect(tx, 2.4, tz, 4.4, 4.8, 4.4, wall))
+            boxes.append(rect(tx, 4.85, tz, 4.8, 0.14, 4.8, accent, 'decor'))
+            for wy in (1.6, 3.4):
+                boxes.append(rect(tx - (1 if tx > 0 else -1) * 2.22, wy, tz, 0.12, 1.2, 3.4, glass, 'window'))
+            boxes.append(rect(tx - (1 if tx > 0 else -1) * 2.4, 2.1, tz, 0.14, 2.6, 0.14, accent, 'decor'))
+
+        # Low futuristic cover pods
+        for sgn in (-1, 1):
+            for cz in (-int(hz * 0.42), int(hz * 0.42)):
+                boxes.append(rect(sgn * int(hx * 0.30), 0.9, cz, 3.0, 1.8, 2.2, wall))
+                boxes.append(rect(sgn * int(hx * 0.30), 1.85, cz, 3.2, 0.12, 2.4, accent, 'decor'))
+            boxes.append(rect(sgn * int(hx * 0.24), 0.75, sgn * int(hz * 0.26), 3.6, 1.5, 1.2, glass))
+            boxes.append(rect(sgn * int(hx * 0.24), 0.75, -sgn * int(hz * 0.26), 3.6, 1.5, 1.2, glass))
+
+        spawnsA = [[-4, 0.9, -base_z], [0, 0.9, -base_z], [4, 0.9, -base_z], [-3, 0.9, -base_z + 1.2], [3, 0.9, -base_z + 1.2]]
+        spawnsB = [[-4, 0.9, base_z], [0, 0.9, base_z], [4, 0.9, base_z], [-3, 0.9, base_z - 1.2], [3, 0.9, base_z - 1.2]]
+        spawnsFfa = [[-int(hx * 0.52), 0, -int(hz * 0.52)], [int(hx * 0.52), 0, -int(hz * 0.52)],
+                     [-int(hx * 0.52), 0, int(hz * 0.52)], [int(hx * 0.52), 0, int(hz * 0.52)],
+                     [0, 2.0, 4.0], [0, 2.0, -4.0]]
+        pads = [[-br_x, 0, 0, 22], [br_x, 0, 0, 22], [0, 0, 0, 20]]
+        barrels = [[-int(hx * 0.26), 0, 0], [int(hx * 0.26), 0, 0],
+                   [-int(hx * 0.28), 0, -int(hz * 0.34)], [int(hx * 0.28), 0, int(hz * 0.34)],
+                   [int(hx * 0.28), 0, -int(hz * 0.34)], [-int(hx * 0.28), 0, int(hz * 0.34)]]
+        flags = [[0, 0.9, -base_z], [0, 0.9, base_z]]
+        points = [[0, 2.0, 0, 6],
+                  [-min(6, int(hx * 0.28)), 0, min(int(hz * 0.55), int(hz * 0.42) + 3), 5],
+                  [min(6, int(hx * 0.28)), 0, -min(int(hz * 0.55), int(hz * 0.42) + 3), 5]]
+        min_p = 1 if size <= 18 else (3 if size <= 24 else 4)
+        max_p = 4 if size <= 18 else (8 if size <= 24 else 10)
+        add(id, name, subtitle, min_p, max_p, sky, ground, accent, spawnsA, spawnsB, spawnsFfa,
+            boxes, pads, barrels, flags=flags, points=points)
+
+    future_map('millennium_lab', 'Millennium Hyper Lab',
+               'Футуристичная лаборатория Миллениума · голограммы и стекло · 4v4–5v5',
+               30, '#b8e8ff', '#eaf7ff', '#45e3ff', '#213a5c', '#9ce8ff')
+    future_map('arisu_skyforge', 'Arisu Skyforge',
+               'Небесная кузница Арис · лазерные пилоны и мосты · 4v4–5v5',
+               30, '#a6dcff', '#f2edff', '#ff82d8', '#2c2a5a', '#d7c8ff')
+    future_map('kivotos_orbital', 'Kivotos Orbital Ring',
+               'Орбитальное кольцо Кивотоса · панорама звёзд · 4v4–5v5',
+               32, '#8cc8ff', '#e5f2ff', '#66d0ff', '#182d55', '#a6e4ff')
+    future_map('neon_hyperloop', 'Neon Hyperloop',
+               'Неоновый гиперлуп · скоростные мосты для распрыжки · 3v3–4v4',
+               24, '#b4e4ff', '#e9f4ff', '#37e6c8', '#1c3552', '#9defff')
+    future_map('trinity_skygarden', 'Trinity Sky Garden',
+               'Небесный сад Тринити · парящие арки и свет · 3v3–4v4',
+               24, '#dce8ff', '#f7f2ff', '#b39bff', '#3b3570', '#d8ccff')
+    future_map('gehenna_circuit', 'Gehenna Circuit',
+               'Кибер-арена Геенны · красный неон и турнирные вышки · 4v4–5v5',
+               30, '#ffd6e0', '#f7e9ec', '#ff5c8a', '#35223c', '#ffb8d0')
+    future_map('schale_hangar', 'SCHALE Sky Hangar',
+               'Ангар ШАЛЕ · энергетические рампы и панели · 3v3–4v4',
+               24, '#bfe6ff', '#e8f2fb', '#63b4ff', '#233e64', '#b0dbff')
+    future_map('holo_nexus', 'Holo Nexus',
+               'Голографический Нексус · компактная арена для 1v1–2v2',
+               18, '#c4efff', '#eefbff', '#5ce1ff', '#1f3c62', '#a7eeff', towers=2)
+
     kbg_map('gehenna_square', 'Gehenna Square', 'Карта из Launch Trailer · площадь Геенны · 4v4–5v5',
             32, '#a9d8ff', '#f4e6e6', '#ff5c7c', '#23314f', '#e8d4d6', pillars=3)
     kbg_map('trinity_courtyard', 'Trinity Courtyard', 'Двор Тринити · белые арки и розовый сад · 4v4–5v5',
@@ -887,7 +999,7 @@ for vk, lines in catalog['voices'].items():
         content_lines.append('            new VoiceLine(%s, %s, %s, %s, %s),' % (
             cs_str(vk), cs_str(ln['name']), cs_str(ln['jp']), cs_str(ln['en']), cs_str(ln['url']),
         ))
-content_lines += ['        };', '', '        public const float Gravity = 22f;',
+content_lines += ['        };', '', '        public const int CharacterCount = %d;' % len(characters), '        public const float Gravity = 22f;',
                   '        public const float GroundAccel = 95f;', '        public const float AirAccel = 42f;',
                   '        public const float MaxGroundSpeed = 9f;', '        public const float MaxBhopSpeed = 17.5f;',
                   '        public const float Friction = 6f;', '        public const float AirFriction = 0.02f;',
