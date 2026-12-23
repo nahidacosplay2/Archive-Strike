@@ -1,0 +1,9 @@
+# Node dependencies & build scratch
+node_modules/
+.web/
+.DS_Store
+*.log
+__pycache__/
+*.pyc
+# Scratch visual references downloaded while researching KBG map style
+image-search/

@@ -1,0 +1,45 @@
+name: Deploy Archive Strike Web to GitHub Pages
+
+on:
+  push:
+    branches: [main, 'arena/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install & bundle
+        working-directory: web
+        run: npm ci && npm run build
+      - name: Copy bundled ogg voice + curated small models (< 3 MB each)
+        run: |
+          cp "Arisu_(Battle)_Gachaget.ogg" web/public/voice/ 2>/dev/null || true
+          mkdir -p web/public/models
+          find BlueArchiveModels-main -maxdepth 1 -name '*.glb' -size -3M -print0 \
+            | xargs -0 -I{} cp "{}" web/public/models/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/public
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,16 @@
+{
+  "name": "archive-strike-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Archive-Strike browser client — playable Blue Archive hyper-shooter using the 289 original GLB models",
+  "scripts": {
+    "build": "node build.js",
+    "dev": "node ../tools/preview_server.js"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  }
+}

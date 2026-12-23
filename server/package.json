@@ -1,0 +1,13 @@
+{
+  "name": "archive-strike-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Free WebSocket relay / room server for Archive-Strike (Unity + Web clients)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: archive-strike-relay
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
