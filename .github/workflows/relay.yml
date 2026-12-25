@@ -1,0 +1,60 @@
+name: Multiplayer Relay (GitHub-hosted)
+
+# Релей мультиплеера на серверах GitHub: WebSocket-сервер из server/ +
+# Cloudflare quick-tunnel, который публикует его наружу как wss://...
+# Запуск: вкладка Actions -> этот workflow -> Run workflow.
+# Адрес wss://... появится в Summary запуска и в логе (строка ===SERVER_URL===).
+# Ограничения GitHub Actions: один запуск живёт максимум ~6 часов, при рестарте
+# адрес туннеля меняется — вставьте новый адрес в поле «Сервер онлайн» в игре.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: multiplayer-relay
+  cancel-in-progress: true
+
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Скачиваем cloudflared
+        run: |
+          curl -fsSL -o cloudflared https://github.com/cloudflare/cloudflamed/releases/latest/download/cloudflared-linux-amd64
+          chmod +x cloudflared
+
+      - name: Запускаем релей и туннель
+        run: |
+          cd server && npm install --no-audit --no-fund
+          PORT=8080 node server.js > ../relay.log 2>&1 &
+          sleep 2
+          ../cloudflared tunnel --url http://localhost:8080 --no-autoupdate > ../tunnel.log 2>&1 &
+          URL=""
+          for i in $(seq 1 45); do
+            URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' ../tunnel.log 2>/dev/null | head -1 || true)
+            if [ -n "$URL" ]; then break; fi
+            sleep 2
+          done
+          if [ -z "$URL" ]; then
+            echo "Туннель не поднялся. Лог туннеля:"; cat ../tunnel.log || true
+            echo "Лог релея:"; cat ../relay.log || true
+            exit 1
+          fi
+          WSS="wss://${URL#https://}"
+          echo "===SERVER_URL ${WSS}==="
+          {
+            echo "## Archive Strike — адрес мультиплеер-сервера"
+            echo ""
+            echo "Вставьте этот адрес в поле «Сервер онлайн» в главном меню игры (у себя и у друга) и нажмите ПОДКЛЮЧИТЬ:"
+            echo ""
+            echo '```'
+            echo "${WSS}"
+            echo '```'
+            echo ""
+            echo "Сервер живёт, пока работает этот запуск workflow (макс. ~6 часов). Остановить — Cancel workflow run."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Релей работает: ${WSS}"
+          wait
