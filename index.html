@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Archive Strike — Blue Archive шутер</title>
+<meta name="description" content="Archive Strike: динамичный аниме-шутер по вселенной Blue Archive. Лазеры Арису, распрыжка, взрывы, режимы 1v1 — 5v5, боты и онлайн по коду комнаты.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="gameWrap"></div>
+
+<!-- ===================== HUD ===================== -->
+<div id="hud" class="hidden">
+  <div id="dmgVignette"></div>
+  <div id="speedFx"></div>
+  <div id="crosshair"><span class="ch t"></span><span class="ch b"></span><span class="ch l"></span><span class="ch r"></span><span class="ch dot"></span></div>
+  <div id="hitmarker"></div>
+  <div id="chargeRing"><svg width="64" height="64" viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" class="cr-bg"/><circle cx="32" cy="32" r="26" class="cr-fill" id="chargeCircle"/></svg></div>
+  <div id="announce" class="hidden"><div id="announceMain"></div><div id="announceSub"></div></div>
+
+  <div id="topBar">
+    <div id="scoreLeft" class="scoreBox enemy">0</div>
+    <div id="timerBox"><div id="modeLabel">DM</div><div id="matchTimer">5:00</div><div id="objectiveText"></div></div>
+    <div id="scoreRight" class="scoreBox ally">0</div>
+  </div>
+  <div id="killfeed"></div>
+  <canvas id="minimap" width="170" height="170"></canvas>
+
+  <div id="bottomLeft">
+    <div id="playerCard">
+      <div id="pcAvatar">♪</div>
+      <div id="pcInfo">
+        <div id="pcName">Сэнсей</div>
+        <div id="hpBar"><div id="hpFill"></div><div id="shieldFill"></div></div>
+        <div id="hpText">100</div>
+      </div>
+    </div>
+    <div id="abilities">
+      <div class="abBox" id="abDash" title="Shift — рывок"><div class="abKey">SHIFT</div><div class="abIcon">💨</div><div class="abCd"></div></div>
+      <div class="abBox" id="abQ" title="Q / ПКМ — способность"><div class="abKey">Q</div><div class="abIcon">✨</div><div class="abCd"></div><div class="abName"></div></div>
+      <div class="abBox ult" id="abUlt" title="E — ультимейт"><div class="abKey">E</div><div class="abIcon">🌟</div><div class="abCd"></div><div class="ultFill"></div><div class="abName"></div></div>
+      <div class="abBox small" id="abMelee" title="F — ближний бой"><div class="abKey">F</div><div class="abIcon">🗡️</div></div>
+    </div>
+  </div>
+
+  <div id="bottomRight">
+    <div id="buffs"></div>
+    <div id="weaponName">—</div>
+    <div id="ammoText">30 / ∞</div>
+    <div id="reloadHint" class="hidden">ПЕРЕЗАРЯДКА…</div>
+    <div id="carrierBadge" class="hidden"></div>
+  </div>
+  <div id="hintBar">WASD — движение · SPACE — прыжок (распрыжка!) · SHIFT — рывок · C — слайд · Q/ПКМ — способность · E — ульт · F — мили · R — перезарядка · Ниже — взрывы под ноги для полёта 🚀</div>
+  <div id="plates"></div>
+  <div id="respawnOverlay" class="hidden"><div class="respawnTitle">ВЫ БЫЛИ ПОВРЕЖДЕНЫ 💥</div><div id="respawnTimer">3</div><div class="respawnSub">Возрождение в Шале…</div></div>
+</div>
+
+<!-- ===================== ПАУЗА ===================== -->
+<div id="pauseMenu" class="overlay hidden">
+  <div class="panelCard pauseCard">
+    <div class="pauseTitle">ПАУЗА</div>
+    <div class="pauseSub" id="pauseSub">Archive Strike</div>
+    <button id="btnResume" class="bigBtn primary">▶ Продолжить</button>
+    <button id="btnPauseSettings" class="bigBtn">⚙️ Настройки</button>
+    <button id="btnLeaveMatch" class="bigBtn danger">🚪 Покинуть матч</button>
+  </div>
+</div>
+
+<!-- ===================== ФИНАЛ ===================== -->
+<div id="endScreen" class="overlay hidden">
+  <div class="panelCard endCard">
+    <div class="haloDeco"></div>
+    <div id="endTitle">ПОБЕДА!</div>
+    <div id="endSubtitle"></div>
+    <table id="endTable"><thead><tr><th>#</th><th>Игрок</th><th>Персонаж</th><th>Фраги</th><th>Смерти</th><th>Очки</th></tr></thead><tbody id="endScores"></tbody></table>
+    <div class="endButtons">
+      <button id="btnRematch" class="bigBtn primary">🔁 Реванш</button>
+      <button id="btnEndLobby" class="bigBtn">🎪 В лобби</button>
+      <button id="btnEndMenu" class="bigBtn">🏠 В меню</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== ГЛАВНОЕ МЕНЮ ===================== -->
+<div id="menuScreen">
+  <div class="menuShade"></div>
+  <div class="haloFloat hf1"></div><div class="haloFloat hf2"></div><div class="haloFloat hf3"></div>
+  <header id="menuTop">
+    <div id="logoBlock">
+      <div class="logoHalo"></div>
+      <div>
+        <div class="logoTitle">ARCHIVE <span>STRIKE</span></div>
+        <div class="logoSub">ブルーアーカイブ · динамичный аниме-шутер</div>
+      </div>
+    </div>
+    <div id="menuTopRight">
+      <label class="nameLabel">Сэнсей
+        <input id="playerName" maxlength="16" value="Сэнсей" autocomplete="off">
+      </label>
+      <button id="btnMenuSettings" class="roundBtn" title="Настройки">⚙️</button>
+      <button id="btnMenuHelp" class="roundBtn" title="Как играть">❓</button>
+    </div>
+  </header>
+
+  <main id="menuMain">
+    <section id="menuButtons" class="glassCard">
+      <button id="btnQuick" class="menuBtn hero">
+        <span class="mbIcon">⚡</span>
+        <span class="mbText"><b>Быстрая игра</b><small>Случайный режим и карта — в бой!</small></span>
+        <span class="mbArrow">›</span>
+      </button>
+      <button id="btnCreateOpen" class="menuBtn">
+        <span class="mbIcon">🎪</span>
+        <span class="mbText"><b>Создать комнату</b><small>Свой матч: карта, режим, код, пароль</small></span>
+        <span class="mbArrow">›</span>
+      </button>
+      <button id="btnJoinOpen" class="menuBtn">
+        <span class="mbIcon">🔑</span>
+        <span class="mbText"><b>Войти по коду</b><small>Онлайн с друзьями по коду комнаты</small></span>
+        <span class="mbArrow">›</span>
+      </button>
+      <button id="btnLocalOpen" class="menuBtn">
+        <span class="mbIcon">🤖</span>
+        <span class="mbText"><b>Матч с ботами (локально)</b><small>Любой формат: 1×1 … 5×5, боты в любую команду</small></span>
+        <span class="mbArrow">›</span>
+      </button>
+      <button id="btnTrainOpen" class="menuBtn">
+        <span class="mbIcon">🎯</span>
+        <span class="mbText"><b>Тренировка</b><small>Манекены и боты, бесконечная распрыжка</small></span>
+        <span class="mbArrow">›</span>
+      </button>
+      <div id="menuStatus">● Локальный режим готов · Онлайн: PeerJS (код комнаты) или свой WS-сервер в настройках</div>
+      <div class="menuFeatureChips">
+        <span>🌀 Распрыжка</span><span>💥 Рокет-джампы</span><span>🚀 Полёт Арису</span><span>🏴 Захват флага</span><span>🎯 6 карт</span><span>👧 14 персонажей</span>
+      </div>
+    </section>
+
+    <section id="showcase" class="glassCard">
+      <div class="showcaseHead"><span class="chip">⭐ Избранный персонаж</span><span id="showcaseRole" class="showcaseRole"></span></div>
+      <div id="showcaseIconWrap">
+        <div class="haloDeco big"></div>
+        <div id="showcaseIcon">♪</div>
+        <div id="showcaseModelNote">Загружаю 3D-модель…</div>
+      </div>
+      <div id="showcaseName">Тэндо Арису</div>
+      <div id="showcaseCostume">Armed · Battle</div>
+      <div id="showcaseDesc"></div>
+      <div class="showcaseSkills">
+        <div><b>🔫 Оружие</b><span id="showcaseWeapon"></span></div>
+        <div><b>✨ Способность (Q)</b><span id="showcaseAbility"></span></div>
+        <div><b>🌟 Ультимейт (E)</b><span id="showcaseUlt"></span></div>
+        <div><b>💡 Пассивка</b><span id="showcasePassive"></span></div>
+      </div>
+      <div id="showcaseStats"></div>
+      <div class="showcaseNav">
+        <button id="showPrev" class="smallBtn">‹</button>
+        <span id="showCounter">1 / 14</span>
+        <button id="showNext" class="smallBtn">›</button>
+        <span class="showcaseHint">Сменить можно также в лобби перед матчем</span>
+      </div>
+    </section>
+  </main>
+  <footer id="menuFooter">Фан-игра по Blue Archive. Все персонажи принадлежат Nexon / Yostar. Игра бесплатна и некоммерческая. <span id="netHint">Онлайн 1×1, 1×1×1, 1×1×1×1 и до 5×5 — через код комнаты (WebRTC) или бесплатный хост в папке server/.</span></footer>
+</div>
+
+<!-- ===================== ПАНЕЛИ МЕНЮ ===================== -->
+<div id="panelLayer" class="hidden">
+  <!-- Создание комнаты -->
+  <div id="panelCreate" class="menuPanel hidden">
+    <div class="panelHead"><span class="panelTitle" id="createPanelTitle">🎪 Создать комнату</span><button class="xBtn panelBack">✕</button></div>
+    <div class="formGrid">
+      <label>Режим
+        <select id="cfMode">
+          <option value="dm">💀 Бой насмерть (каждый сам за себя)</option>
+          <option value="tdm">🤝 Командный бой</option>
+          <option value="dom">🚩 Захват точек</option>
+          <option value="ctf">🏴 Захват флага</option>
+          <option value="orb">🔮 Ядро Силы</option>
+          <option value="train">🎯 Тренировка</option>
+        </select>
+      </label>
+      <label>Формат
+        <select id="cfFormat">
+          <option value="ffa2">1 на 1</option>
+          <option value="ffa3">1 на 1 на 1</option>
+          <option value="ffa4">1 на 1 на 1 на 1</option>
+          <option value="ffa8">Все против всех ×8</option>
+          <option value="t2" selected>2 на 2</option>
+          <option value="t3">3 на 3</option>
+          <option value="t4">4 на 4</option>
+          <option value="t5">5 на 5</option>
+        </select>
+      </label>
+      <label>Карта
+        <select id="cfMap"><option value="auto">✨ Авто — под число игроков</option></select>
+      </label>
+      <label>Время матча
+        <select id="cfTime">
+          <option value="180">3 минуты</option>
+          <option value="300" selected>5 минут</option>
+          <option value="480">8 минут</option>
+          <option value="720">12 минут</option>
+          <option value="0">Без лимита</option>
+        </select>
+      </label>
+      <label>Лимит очков / фрагов
+        <select id="cfScore">
+          <option value="0">Без лимита (только время)</option>
+          <option value="10">10</option>
+          <option value="20" selected>20</option>
+          <option value="30">30</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+        </select>
+      </label>
+      <label>Сложность ботов
+        <select id="cfBotDiff">
+          <option value="0">🌱 Лёгкие</option>
+          <option value="1" selected>⭐ Обычные</option>
+          <option value="2">🔥 Хардкор</option>
+        </select>
+      </label>
+      <label class="checkRow"><input type="checkbox" id="cfPrivate"> 🔒 Закрытая комната (пароль)</label>
+      <label>Пароль комнаты <input id="cfPassword" type="text" maxlength="12" placeholder="(необязательно)"></label>
+      <label>Код онлайн-комнаты <input id="cfCode" type="text" maxlength="6" placeholder="случайный"></label>
+    </div>
+    <div class="formNote" id="cfNote">Карта подбирается под формат: дуэли — на маленькой арене, 5×5 — на большой. Это можно переопределить вручную.</div>
+    <div class="panelButtons">
+      <button id="btnCreateOnline" class="bigBtn primary">🌐 Создать онлайн и ждать друзей</button>
+      <button id="btnCreateLocal" class="bigBtn">🤖 Играть локально с ботами</button>
+    </div>
+  </div>
+
+  <!-- Вход по коду -->
+  <div id="panelJoin" class="menuPanel hidden">
+    <div class="panelHead"><span class="panelTitle">🔑 Войти в комнату</span><button class="xBtn panelBack">✕</button></div>
+    <div class="formGrid single">
+      <label>Код комнаты <input id="jfCode" type="text" maxlength="6" placeholder="напр. K7X2P" style="text-transform:uppercase"></label>
+      <label>Пароль (если комната закрытая) <input id="jfPassword" type="text" maxlength="12" placeholder="(если нужен)"></label>
+    </div>
+    <div class="formNote">Хост должен держать комнату открытой. Друзья подключатся напрямую (WebRTC) — или через ваш бесплатный WS-сервер из папки <b>server/</b>, если укажете его в настройках.</div>
+    <div class="panelButtons"><button id="btnJoinConnect" class="bigBtn primary">🚀 Подключиться</button></div>
+    <div id="joinStatus" class="formStatus"></div>
+  </div>
+
+  <!-- Тренировка -->
+  <div id="panelTrain" class="menuPanel hidden">
+    <div class="panelHead"><span class="panelTitle">🎯 Тренировка</span><button class="xBtn panelBack">✕</button></div>
+    <div class="formGrid">
+      <label>Режим
+        <select id="tfMode">
+          <option value="train" selected>🎯 Песочница (бесконечно)</option>
+          <option value="dm">💀 Бой насмерть с ботами</option>
+          <option value="tdm">🤝 Командный 2×2 с ботами</option>
+          <option value="orb">🔮 Ядро Силы с ботами</option>
+        </select>
+      </label>
+      <label>Карта <select id="tfMap"><option value="auto">✨ Авто</option></select></label>
+      <label>Ботов: <b id="tfBotsVal">3</b> <input id="tfBots" type="range" min="0" max="9" value="3"></label>
+      <label>Сложность
+        <select id="tfDiff"><option value="0">🌱 Лёгкие</option><option value="1" selected>⭐ Обычные</option><option value="2">🔥 Хардкор</option></select>
+      </label>
+      <label class="checkRow"><input type="checkbox" id="tfDummies" checked> 🎪 Манекены-мишени в ряд</label>
+    </div>
+    <div class="formNote">Персонаж выбирается на витрине главного меню (и его можно сменить в лобби). На манекенах удобно тестировать распрыжку, рокет-джампы и ульты.</div>
+    <div class="panelButtons"><button id="btnTrainStart" class="bigBtn primary">▶ Начать тренировку</button></div>
+  </div>
+
+  <!-- Помощь -->
+  <div id="panelHelp" class="menuPanel wide hidden">
+    <div class="panelHead"><span class="panelTitle">📖 Как играть</span><button class="xBtn panelBack">✕</button></div>
+    <div class="helpGrid">
+      <div>
+        <h3>⌨️ Управление</h3>
+        <table class="helpTable">
+          <tr><td><b>WASD</b></td><td>Движение (мышь — обзор, клик по экрану захватывает курсор)</td></tr>
+          <tr><td><b>SPACE</b></td><td>Прыжок. Удерживай в полёте — второй прыжок. На земле — распрыжка!</td></tr>
+          <tr><td><b>SHIFT</b></td><td>Рывок (дэш) в сторону взгляда/движения</td></tr>
+          <tr><td><b>C / Ctrl</b></td><td>Слайд: низкий профиль и сохранение скорости</td></tr>
+          <tr><td><b>ЛКМ</b></td><td>Огонь (у снайперов — удерживать для заряда!)</td></tr>
+          <tr><td><b>Q / ПКМ</b></td><td>Способность персонажа (полёт Арису, щит Хосино…)</td></tr>
+          <tr><td><b>E</b></td><td>Ультимейт за энергию (копится от урона и фрагов)</td></tr>
+          <tr><td><b>F</b></td><td>Ближний бой / толчок</td></tr>
+          <tr><td><b>R</b></td><td>Перезарядка</td></tr>
+          <tr><td><b>ESC</b></td><td>Пауза</td></tr>
+        </table>
+        <h3>🌀 Динамика</h3>
+        <p>Бегите и прыгайте с зажатой пробелом — скорость в распрыжке растёт, стрейф в воздухе разгоняет. Стrelяйте из гранатомёта/ракетницы себе под ноги, чтобы взлетать: взрывы <b>отталкивают всех</b>, используйте это для передвижения и уворотов. Красные бочки взрываются и разгоняют врагов (страдаете тоже вы — честно!).</p>
+      </div>
+      <div>
+        <h3>🏆 Режимы</h3>
+        <ul class="helpList">
+          <li><b>💀 Бой насмерть</b> — FFA: 1×1, 1×1×1, 1×1×1×1 и до ×8. Первый до лимита фрагов.</li>
+          <li><b>🤝 Командный бой</b> — 2×2, 3×3, 4×4, 5×5 до суммарных фрагов.</li>
+          <li><b>🚩 Захват точек</b> — удерживайте A/B/C, точка даёт очки каждые 5 сек.</li>
+          <li><b>🏴 Захват флага</b> — унесите флаг врага на свою базу (+2 очка).</li>
+          <li><b>🔮 Ядро Силы</b> — носите светящееся Ядро и получайте очки в секунду. Все видят носителя!</li>
+          <li><b>🎯 Тренировка</b> — песочница с ботами и манекенами.</li>
+        </ul>
+        <h3>🌐 Онлайн</h3>
+        <p>Создайте комнату и дайте код друзьям — соединение идёт напрямую между браузерами (WebRTC, PeerJS), статика может лежать на GitHub Pages. Для постоянной публичной игры разверните бесплатный relay из папки <b>server/</b> (Render/Railway, 2 клика) и укажите его адрес в ⚙️ Настройках. Боты добавляются в любую команду из лобби — онлайн-матч никогда не останется пустым.</p>
+        <h3>👧 Персонажи</h3>
+        <p>14 учениц и их варианты («стили»): Арису Armed летает и бьёт гигантским лазером, Арису Maid — дробовик и тортики, Хина палит из гаубицы, Цуруги режет катаной… Каждый стиль — другой геймплей. Несбалансировано? Именно так и задумано.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Настройки -->
+  <div id="panelSettings" class="menuPanel hidden">
+    <div class="panelHead"><span class="panelTitle">⚙️ Настройки</span><button class="xBtn panelBack">✕</button></div>
+    <div class="formGrid">
+      <label>Имя сэнсея <input id="setName" maxlength="16"></label>
+      <label>Чувствительность мыши: <b id="setSensVal">1.0</b> <input id="setSens" type="range" min="0.3" max="3" step="0.1" value="1"></label>
+      <label>FOV: <b id="setFovVal">100</b> <input id="setFov" type="range" min="75" max="120" step="1" value="100"></label>
+      <label>Громкость: <b id="setVolVal">50%</b> <input id="setVolume" type="range" min="0" max="100" step="5" value="50"></label>
+      <label class="checkRow"><input type="checkbox" id="setMute"> 🔇 Без звука</label>
+      <label class="checkRow"><input type="checkbox" id="setModels" checked> 🎎 3D-модели персонажей из репозитория (иначе быстрые аватары)</label>
+      <label class="checkRow"><input type="checkbox" id="setShadows" checked> 🌤️ Тени</label>
+      <label>Свой WS-сервер (wss://…) <input id="setWsUrl" type="text" placeholder="пусто = PeerJS WebRTC"></label>
+    </div>
+    <div class="formNote">Онлайн по умолчанию идёт через бесплатный PeerJS без сервера. Свой WS-сервер из папки <b>server/</b> надёжнее для публичных комнат и «быстрой игры». Настройки сохраняются в браузере.</div>
+    <div class="panelButtons"><button id="btnSettingsClose" class="bigBtn primary">💾 Сохранить</button></div>
+  </div>
+</div>
+
+<!-- ===================== ЛОББИ ===================== -->
+<div id="lobbyScreen" class="hidden">
+  <div class="menuShade"></div>
+  <header id="lobbyTop" class="glassCard">
+    <div>
+      <div id="lobbyTitle">🎪 Комната</div>
+      <div id="lobbySub">Настройте матч и выберите персонажа</div>
+    </div>
+    <div id="lobbyCodeBox">
+      <div class="codeLabel">Код комнаты</div>
+      <div id="lobbyCodeText">—</div>
+      <button id="btnCopyCode" class="smallBtn">📋 Копировать</button>
+    </div>
+    <button id="btnLeaveLobby" class="bigBtn danger small">🚪 Выйти</button>
+  </header>
+
+  <main id="lobbyMain">
+    <section id="lobbyLeft" class="glassCard">
+      <div class="lobbyControls">
+        <label>Режим <select id="lbMode"></select></label>
+        <label>Формат <select id="lbFormat"></select></label>
+        <label>Карта <select id="lbMap"><option value="auto">✨ Авто</option></select></label>
+        <label>Время <select id="lbTime"><option value="180">3 мин</option><option value="300">5 мин</option><option value="480">8 мин</option><option value="720">12 мин</option><option value="0">∞</option></select></label>
+        <label>Лимит <select id="lbScore"><option value="0">∞</option><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="50">50</option><option value="100">100</option></select></label>
+      </div>
+      <div id="lobbyNote" class="formNote"></div>
+      <h3 class="lobbyH">👥 Игроки и боты</h3>
+      <div id="lobbyPlayers"></div>
+      <div id="botControls">
+        <span class="botControlsLabel">🤖 Добавить бота:</span>
+        <span id="botAddButtons"></span>
+        <select id="lobbyBotDiff"><option value="0">🌱 Лёгкие</option><option value="1" selected>⭐ Обычные</option><option value="2">🔥 Хардкор</option></select>
+        <button id="btnFillBots" class="smallBtn">🫗 Заполнить все слоты</button>
+        <button id="btnClearBots" class="smallBtn">🧹 Убрать ботов</button>
+      </div>
+      <div id="lobbyChatLog"></div>
+      <div id="lobbyChatRow"><input id="lobbyChatInput" maxlength="120" placeholder="Сообщение в лобби…"><button id="btnChatSend" class="smallBtn">➤</button></div>
+    </section>
+
+    <section id="lobbyRight" class="glassCard">
+      <h3 class="lobbyH">👧 Выберите персонажа</h3>
+      <div id="charGrid"></div>
+      <div id="charDetail"></div>
+      <div class="lobbyActions">
+        <button id="btnReady" class="bigBtn">✅ Я готов</button>
+        <button id="btnStartMatch" class="bigBtn primary">🚀 Начать матч</button>
+      </div>
+      <div id="lobbyStatus" class="formStatus"></div>
+    </section>
+  </main>
+</div>
+
+<div id="toast" class="hidden"></div>
+
+<script src="vendor/peerjs.min.js"></script>
+<script type="importmap">
+{"imports":{
+  "three":"./vendor/three.module.js",
+  "three/addons/":"./vendor/three/examples/jsm/"
+}}
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,60 @@
+name: Deploy Archive Strike to GitHub Pages
+
+# Собирает ЛЁГКИЙ сайт: статика игры + только 14 нужных GLB-моделей персонажей.
+# (Весь репозиторий с моделями весит ~3 ГБ и не поместится в Pages-артефакт.)
+# Включить: Settings → Pages → Source: GitHub Actions. Запуск — после мержа в main или вручную.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Собрать сайт
+        run: |
+          mkdir -p _site/models
+          cp index.html _site/
+          cp -r css js vendor _site/
+          cp "Arisu_(Battle)_Gachaget.ogg" _site/ 2>/dev/null || true
+          cd BlueArchiveModels-main
+          for f in \
+            "Arisu (Battle).glb" \
+            "Arisu (Maid).glb" \
+            "Arisu.glb" \
+            "Hoshino (Battle).glb" \
+            "Hoshino (Swimsuit).glb" \
+            "Shiroko.glb" \
+            "Shiroko＊Terror.glb" \
+            "Yuuka.glb" \
+            "Yuuka (Sportswear).glb" \
+            "Mika.glb" \
+            "Mika (Swimsuit).glb" \
+            "Hina.glb" \
+            "Hina (Dress).glb" \
+            "Tsurugi.glb" \
+          ; do cp "$f" ../_site/models/; done
+          cd ..
+          touch _site/.nojekyll
+          du -sh _site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
