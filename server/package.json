@@ -1,0 +1,10 @@
+{
+  "name": "archive-strike-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Бесплатный WebSocket relay-сервер комнат для Archive Strike",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "^8.17.0" }
+}
