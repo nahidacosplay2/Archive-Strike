@@ -202,10 +202,10 @@ export class Game {
     // декоративные крылья/пушки для Armed
     if(charId==='arisu_armed'){
       const wing=new THREE.Group();
-      const m1=new THREE.MeshBasicMaterial({color:0x9fe4ff,transparent:true,opacity:0.5});
-      for(const s of [-1,1]){ const p=new THREE.Mesh(new THREE.PlaneGeometry(2.6,0.5),m1); p.position.set(s*1.7,1.6,-0.4); p.rotation.y=s*0.5; wing.add(p);
-        const gun=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.13,1.5,10),new THREE.MeshLambertMaterial({color:0xdfeaff}));
-        gun.rotation.x=Math.PI/2-0.25; gun.position.set(s*0.62,1.75,-0.55); wing.add(gun); }
+      const m1=new THREE.MeshBasicMaterial({color:0x7fd8ff,transparent:true,opacity:0.3,side:THREE.DoubleSide});
+      for(const s of [-1,1]){ const p=new THREE.Mesh(new THREE.PlaneGeometry(1.7,0.36),m1); p.position.set(s*1.12,1.55,-0.35); p.rotation.y=s*0.35; wing.add(p);
+        const gun=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.09,1.25,10),new THREE.MeshLambertMaterial({color:0xa9c2de}));
+        gun.rotation.x=Math.PI/2-0.25; gun.position.set(s*0.5,1.72,-0.5); wing.add(gun); }
       obj.add(wing);
     }
     this.camera.position.set(0,1.55,4.4); this.camera.lookAt(0,1.3,0);
