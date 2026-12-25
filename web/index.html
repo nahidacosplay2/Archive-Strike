@@ -100,23 +100,26 @@
   <!-- ГЛАВНЫЙ ЭКРАН -->
   <section id="screen-main" class="screen">
     <div id="mainLeft">
-      <div id="heroTitle">КИВОС<br><span>ЖЁСТКАЯ ПЕРЕСТРЕЛКА</span></div>
-      <p class="tagline">Ультракилл-динамика, CS-точность и валорнтовские способности.<br>Распрыжка, ракетные прыжки, полёт Арису и огромный лазер.</p>
+      <div id="sysHead">
+        <div class="sysRow"><span class="k">СИСТЕМА</span><span class="v ok">SCHALE.OS ONLINE</span></div>
+        <div class="sysRow"><span class="k">СРЕДА</span><span class="v">КИВОС · ПОЛИГОН-07</span></div>
+        <div class="sysRow patch"><span class="k">ПАТЧ 2.0</span><span class="v">РЕЙДЫ DECAGRAMMATON · BOSS RUSH</span></div>
+      </div>
       <div class="menuBtns">
-        <button id="btnQuick" class="bigBtn">▶&nbsp; БЫСТРАЯ ИГРА</button>
+        <button id="btnQuick" class="bigBtn">БЫСТРАЯ ИГРА</button>
         <button id="btnCreate" class="bigBtn alt">СОЗДАТЬ КОМНАТУ</button>
         <button id="btnTrain" class="bigBtn alt">ТРЕНИРОВКА</button>
-        <button id="btnBoss" class="bigBtn alt" style="background:linear-gradient(90deg,#5b1230,#a3164f 55%,#5b1230)">☠ БИТВА С БОССАМИ</button>
+        <button id="btnBoss" class="bigBtn">☠ БИТВА С БОССАМИ</button>
         <button id="btnHow" class="bigBtn ghost">КАК ИГРАТЬ</button>
       </div>
       <div id="playerBox">
         <label>Позывной <input id="nickInput" maxlength="16" placeholder="Сэнсэй"></label>
         <label>Сервер онлайн <input id="serverInput" placeholder="wss://твой-сервер… (пусто = локально с ботами)"></label>
-        <div class="miniRow"><button id="btnServer" class="miniBtn">ПОДКЛЮЧИТЬ</button><input type="range" id="volRange2" min="0" max="1" step="0.05" value="0.7"><span>🔊</span></div>
+        <div class="miniRow"><button id="btnServer" class="miniBtn">ПОДКЛЮЧИТЬ</button><input type="range" id="volRange2" min="0" max="1" step="0.05" value="0.7"><span class="volTag">VOL</span></div>
       </div>
     </div>
     <aside id="charInfo"></aside>
-    <div id="charStripWrap"><div class="stripLabel">ВЫБЕРИ БОЙЦА · все из репозитория моделей<span id="charCount"></span></div><div id="charStrip"></div></div>
+    <div id="charStripWrap"><div class="stripLabel">ВЫБЕРИ БОЙЦА<span id="charCount"></span></div><div id="charStrip"></div></div>
   </section>
 
   <!-- ЛОББИ / КОМНАТЫ -->
