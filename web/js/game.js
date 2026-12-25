@@ -178,18 +178,97 @@ export class Game {
   }
   // ---------- превью в меню ----------
   setupMenuBackdrop(){
-    this.scene.background=new THREE.Color(0x1a4f9e);
-    this.backdrop=new THREE.Group(); this.scene.add(this.backdrop);
-    const sky=new THREE.Mesh(new THREE.PlaneGeometry(300,120), new THREE.MeshBasicMaterial({color:0x2f7fe0}));
-    sky.position.set(0,26,-70); this.backdrop.add(sky);
-    const floor=new THREE.Mesh(new THREE.CircleGeometry(60,40), new THREE.MeshLambertMaterial({color:0x2a5fa8}));
-    floor.rotation.x=-Math.PI/2; floor.position.y=-0.01; floor.receiveShadow=true; this.backdrop.add(floor);
-    const podium=new THREE.Mesh(new THREE.CylinderGeometry(2.4,2.8,0.5,36), new THREE.MeshLambertMaterial({color:0x0d2c5e,emissive:0x1b6fd0}));
-    podium.position.y=0.25; this.backdrop.add(podium);
-    this.menuPodium=podium;
-    this.sun.position.set(14,26,16); this.sun.shadow.camera.left=-16; this.sun.shadow.camera.right=16;
-    this.sun.shadow.camera.top=16; this.sun.shadow.camera.bottom=-16; this.sun.shadow.camera.far=90;
-    this.camera.position.set(0,1.55,4.4); this.camera.lookAt(0,1.3,0);
+    this.scene.background=new THREE.Color(0x06142e);
+    this.scene.fog=new THREE.FogExp2(0x081a38,0.016);
+    const B=this.backdrop=new THREE.Group(); this.scene.add(B);
+    const spin=[];
+    // --- небо: градиентная сфера с горячим пятном за героем
+    const skyC=document.createElement('canvas'); skyC.width=1024; skyC.height=512;
+    { const x=skyC.getContext('2d');
+      const g=x.createLinearGradient(0,0,0,512);
+      g.addColorStop(0,'#02060f'); g.addColorStop(0.36,'#0a2150'); g.addColorStop(0.53,'#1256a8'); g.addColorStop(0.6,'#2f9fe8'); g.addColorStop(0.68,'#0d2f66'); g.addColorStop(1,'#030a1c');
+      x.fillStyle=g; x.fillRect(0,0,1024,512);
+      const rg=x.createRadialGradient(512,295,10,512,295,330);
+      rg.addColorStop(0,'rgba(190,240,255,0.95)'); rg.addColorStop(0.35,'rgba(90,200,255,0.5)'); rg.addColorStop(1,'rgba(90,200,255,0)');
+      x.fillStyle=rg; x.fillRect(0,0,1024,512); }
+    const skyTex=new THREE.CanvasTexture(skyC); skyTex.colorSpace=THREE.SRGBColorSpace;
+    B.add(new THREE.Mesh(new THREE.SphereGeometry(140,32,20), new THREE.MeshBasicMaterial({map:skyTex,side:THREE.BackSide,fog:false})));
+    // --- пол: тёмный диск + техно-кольца
+    const flC=document.createElement('canvas'); flC.width=flC.height=1024;
+    { const x=flC.getContext('2d'); x.clearRect(0,0,1024,1024);
+      for(let r=70;r<510;r+=52){ x.beginPath(); x.arc(512,512,r,0,6.283); x.strokeStyle=`rgba(94,225,255,${0.5-(r/512)*0.32})`; x.lineWidth=2; x.stroke(); }
+      x.strokeStyle='rgba(94,225,255,0.13)'; x.lineWidth=2;
+      for(let i=0;i<24;i++){ const a=i/24*6.283; x.beginPath(); x.moveTo(512+Math.cos(a)*70,512+Math.sin(a)*70); x.lineTo(512+Math.cos(a)*505,512+Math.sin(a)*505); x.stroke(); } }
+    const floorTex=new THREE.CanvasTexture(flC); floorTex.colorSpace=THREE.SRGBColorSpace;
+    const floor=new THREE.Mesh(new THREE.CircleGeometry(70,48), new THREE.MeshStandardMaterial({color:0x0d2140,roughness:0.42,metalness:0.55}));
+    floor.rotation.x=-Math.PI/2; floor.position.y=-0.02; floor.receiveShadow=true; B.add(floor);
+    const rings=new THREE.Mesh(new THREE.CircleGeometry(15,48), new THREE.MeshBasicMaterial({map:floorTex,transparent:true,opacity:0.9,depthWrite:false}));
+    rings.rotation.x=-Math.PI/2; rings.position.y=0.006; B.add(rings);
+    // --- подиум + светящиеся кромки
+    const podium=new THREE.Mesh(new THREE.CylinderGeometry(2.3,2.75,0.5,48), new THREE.MeshStandardMaterial({color:0x0d2145,roughness:0.32,metalness:0.65,emissive:0x0a2a55,emissiveIntensity:0.7}));
+    podium.position.y=0.25; podium.receiveShadow=true; podium.castShadow=true; B.add(podium); this.menuPodium=podium;
+    const lip=new THREE.Mesh(new THREE.TorusGeometry(2.34,0.045,10,72), new THREE.MeshBasicMaterial({color:0x5ee1ff}));
+    lip.rotation.x=Math.PI/2; lip.position.y=0.5; B.add(lip);
+    const lip2=new THREE.Mesh(new THREE.TorusGeometry(2.8,0.035,10,72), new THREE.MeshBasicMaterial({color:0x2b9fe8}));
+    lip2.rotation.x=Math.PI/2; lip2.position.y=0.07; B.add(lip2);
+    // --- луч света над подиумом
+    const beam=new THREE.Mesh(new THREE.CylinderGeometry(1.7,3.1,10,32,1,true), new THREE.MeshBasicMaterial({color:0x7fdcff,transparent:true,opacity:0.04,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));
+    beam.position.y=5.4; B.add(beam);
+    // --- портал-кольцо за героем
+    const portal=new THREE.Group(); portal.position.set(0,2.15,-2.7); B.add(portal);
+    const ring1=new THREE.Mesh(new THREE.TorusGeometry(2.7,0.06,12,80), new THREE.MeshBasicMaterial({color:0x5ee1ff}));
+    const ring2=new THREE.Mesh(new THREE.TorusGeometry(2.34,0.03,10,72), new THREE.MeshBasicMaterial({color:0xff5d8f}));
+    const disc=new THREE.Mesh(new THREE.CircleGeometry(2.55,48), new THREE.MeshBasicMaterial({map:glowTexture(),color:0x3f9fe8,transparent:true,opacity:0.45,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));
+    portal.add(ring1,ring2,disc);
+    spin.push({o:ring1,ax:'z',sp:0.22},{o:ring2,ax:'z',sp:-0.34});
+    // --- наклонные техно-кольца вокруг героя
+    const tech=new THREE.Mesh(new THREE.TorusGeometry(2.05,0.028,8,72), new THREE.MeshBasicMaterial({color:0x9fe8ff}));
+    tech.position.y=2.3; tech.rotation.x=1.25; B.add(tech);
+    const tech2=new THREE.Mesh(new THREE.TorusGeometry(2.45,0.02,8,72), new THREE.MeshBasicMaterial({color:0xff8fb3}));
+    tech2.position.y=2.55; tech2.rotation.x=1.42; tech2.rotation.y=0.6; B.add(tech2);
+    spin.push({o:tech,ax:'y',sp:0.6},{o:tech2,ax:'y',sp:-0.45});
+    // --- парящие осколки-обломки
+    const shardMat=new THREE.MeshStandardMaterial({color:0x182c48,roughness:0.35,metalness:0.7,emissive:0x1b6fd0,emissiveIntensity:0.4});
+    const shardGeo=new THREE.OctahedronGeometry(0.16);
+    for(let i=0;i<16;i++){ const a=i/16*Math.PI*2+rand(-0.12,0.12); const rr=rand(2.7,4.6); const y=rand(0.7,3.6);
+      const sh=new THREE.Mesh(shardGeo,shardMat);
+      sh.position.set(Math.cos(a)*rr,y,Math.sin(a)*rr-0.7); sh.scale.setScalar(rand(0.6,2.0)); sh.rotation.set(rand(0,3),rand(0,3),0);
+      B.add(sh); spin.push({o:sh,ax:'y',sp:rand(0.4,1.3)*(i%2?1:-1),bob:rand(0.1,0.28),ph:rand(0,6.28),y0:y}); }
+    // --- пыль-частицы в луче
+    const PN=420, ppos=new Float32Array(PN*3), pcol=new Float32Array(PN*3), pvel=new Float32Array(PN);
+    const cA=new THREE.Color(0xaee6ff), cB=new THREE.Color(0xffffff), cC=new THREE.Color(0xffb3d1);
+    for(let i=0;i<PN;i++){ const a=rand(0,6.283), rr=Math.sqrt(rand(0,1))*5;
+      ppos[i*3]=Math.cos(a)*rr; ppos[i*3+1]=rand(0.1,6); ppos[i*3+2]=Math.sin(a)*rr-0.5;
+      const cc=i%7===0?cC:(i%3===0?cB:cA); pcol[i*3]=cc.r; pcol[i*3+1]=cc.g; pcol[i*3+2]=cc.b;
+      pvel[i]=rand(0.08,0.4); }
+    const pgeo=new THREE.BufferGeometry();
+    pgeo.setAttribute('position',new THREE.BufferAttribute(ppos,3));
+    pgeo.setAttribute('color',new THREE.BufferAttribute(pcol,3));
+    B.add(new THREE.Points(pgeo,new THREE.PointsMaterial({map:glowTexture(),size:0.06,vertexColors:true,transparent:true,opacity:0.8,blending:THREE.AdditiveBlending,depthWrite:false,sizeAttenuation:true})));
+    this._menuPts={geo:pgeo,vel:pvel};
+    // --- свет: тёплый ключ с тенями (sun), контровый циан+розовый, спот сверху, мягкий фронт
+    this.sun.position.set(4.5,8,5); this.sun.intensity=1.15;
+    const sc=this.sun.shadow.camera; sc.left=-7; sc.right=7; sc.top=8; sc.bottom=-4; sc.far=32; sc.updateProjectionMatrix();
+    this.sun.target.position.set(0,1.1,0);
+    this.hemi.intensity=0.5;
+    const rimC=new THREE.DirectionalLight(0x35d6ff,3.4); rimC.position.set(-6,3.5,-6.5); rimC.target.position.set(0,1.4,0); B.add(rimC,rimC.target);
+    const rimP=new THREE.DirectionalLight(0xff4d8d,1.8); rimP.position.set(6.5,1.1,-5); rimP.target.position.set(0,1.2,0); B.add(rimP,rimP.target);
+    const spot=new THREE.SpotLight(0xcfeeff,260,34,0.45,0.65,1.7); spot.position.set(0.5,9.5,3.5); spot.target.position.set(0,1,0); B.add(spot,spot.target);
+    const fill=new THREE.PointLight(0x2b7fff,16,16,1.8); fill.position.set(0,1.4,3.4); B.add(fill);
+    this._menuSpin=spin; this._menuT=0;
+    this.camera.position.set(0,1.62,4.35); this.camera.lookAt(0,1.32,0.2);
+  }
+  _menuParticles(dt){
+    this._menuT=(this._menuT||0)+dt; const t=this._menuT;
+    this.camera.position.set(Math.sin(t*0.13)*0.85, 1.6+Math.sin(t*0.09)*0.17, 4.35-Math.abs(Math.sin(t*0.06))*0.5);
+    this.camera.lookAt(0,1.32,0.2);
+    if(this.menuGroup) this.menuGroup.rotation.y=Math.sin(t*0.11)*0.4;
+    for(const s of this._menuSpin||[]){ s.o.rotation[s.ax]+=dt*s.sp; if(s.bob) s.o.position.y=s.y0+Math.sin(t*0.9+s.ph)*s.bob; }
+    const mp=this._menuPts;
+    if(mp){ const pos=mp.geo.attributes.position; const a=pos.array;
+      for(let i=0;i<mp.vel.length;i++){ a[i*3+1]+=mp.vel[i]*dt; a[i*3]+=Math.sin(t*0.7+i)*0.02*dt;
+        if(a[i*3+1]>6.2) a[i*3+1]=0.08; }
+      pos.needsUpdate=true; }
   }
   async showPreview(charId){
     while(this.menuGroup.children.length) this.menuGroup.remove(this.menuGroup.children[0]);
@@ -216,7 +295,7 @@ export class Game {
     this.map=map; this.colliders=[];
     while(this.world.children.length){ const c=this.world.children[0]; this.world.remove(c); }
     this.scene.background=new THREE.Color(map.sky); this.scene.fog=new THREE.Fog(map.fog,60,240);
-    this.sun.intensity = map.theme==='neon'?1.5:2.2;
+    this.sun.intensity = map.theme==='neon'?1.5:2.2; this.hemi.intensity=0.95;
     const s=map.size;
     const gtex=groundTexture(hexCss(map.ground), map.theme==='desert'?'rgba(120,85,40,.35)':'rgba(40,80,140,.30)');
     gtex.repeat.set(s/6,s/6);
@@ -1214,8 +1293,7 @@ export class Game {
     if(this.vm) this.vm.visible=false;
     if(this.mode==='menu'||this.mode==='loading'){
       if(this.menuMixer) this.menuMixer.update(dt);
-      if(this.menuGroup) this.menuGroup.rotation.y+=dt*0.35;
-      this._menuParticles?.(dt);
+      this._menuParticles(dt);
       this.renderer.render(this.scene,this.camera);
       return;
     }
@@ -1398,6 +1476,9 @@ export class Game {
     for(const e of this.effects) this.scene.remove(e.obj);
     this.projectiles=[]; this.turrets=[]; this.effects=[]; this.entities=[];
     if(this.backdrop) this.backdrop.visible=true;
+    this.scene.fog=new THREE.FogExp2(0x081a38,0.016); this.scene.background=new THREE.Color(0x06142e);
+    this.sun.intensity=1.15; this.hemi.intensity=0.5; this.sun.position.set(4.5,8,5); this.sun.target.position.set(0,1.1,0);
+    { const sc=this.sun.shadow.camera; sc.left=-7; sc.right=7; sc.top=8; sc.bottom=-4; sc.far=32; sc.updateProjectionMatrix(); }
     document.exitPointerLock?.(); sfx.bgmPlay(false);
     this.camera.fov=70; this.camera.updateProjectionMatrix();
     this.setupMenuBackdropCamera();
