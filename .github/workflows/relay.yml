@@ -3,7 +3,7 @@ name: Multiplayer Relay (GitHub-hosted)
 # Релей мультиплеера на серверах GitHub: WebSocket-сервер из server/ +
 # Cloudflare quick-tunnel, который публикует его наружу как wss://...
 # Запуск: вкладка Actions -> этот workflow -> Run workflow.
-# Адрес wss://... появится в Summary запуска и в логе (строка ===SERVER_URL===).
+# Адрес wss://... появится в Summary запуска сразу после старта туннеля.
 # Ограничения GitHub Actions: один запуск живёт максимум ~6 часов, при рестарте
 # адрес туннеля меняется — вставьте новый адрес в поле «Сервер онлайн» в игре.
 
@@ -23,28 +23,33 @@ jobs:
 
       - name: Скачиваем cloudflared
         run: |
-          curl -fsSL -o cloudflared https://github.com/cloudflare/cloudflamed/releases/latest/download/cloudflared-linux-amd64
+          curl -fsSL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
           chmod +x cloudflared
+          ./cloudflared --version
 
       - name: Запускаем релей и туннель
+        id: relay
         run: |
           cd server && npm install --no-audit --no-fund
-          PORT=8080 node server.js > ../relay.log 2>&1 &
+          cd ..
+          setsid nohup env PORT=8080 node server/server.js > relay.log 2>&1 < /dev/null &
           sleep 2
-          ../cloudflared tunnel --url http://localhost:8080 --no-autoupdate > ../tunnel.log 2>&1 &
+          curl -fsS http://localhost:8080/health && echo " <- relay health OK"
+          setsid nohup ./cloudflared tunnel --url http://localhost:8080 --no-autoupdate > tunnel.log 2>&1 < /dev/null &
           URL=""
           for i in $(seq 1 45); do
-            URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' ../tunnel.log 2>/dev/null | head -1 || true)
+            URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' tunnel.log 2>/dev/null | head -1 || true)
             if [ -n "$URL" ]; then break; fi
             sleep 2
           done
           if [ -z "$URL" ]; then
-            echo "Туннель не поднялся. Лог туннеля:"; cat ../tunnel.log || true
-            echo "Лог релея:"; cat ../relay.log || true
+            echo "Туннель не поднялся. Лог туннеля:"; cat tunnel.log || true
+            echo "Лог релея:"; cat relay.log || true
             exit 1
           fi
           WSS="wss://${URL#https://}"
-          echo "===SERVER_URL ${WSS}==="
+          echo "server_url=${WSS}" >> "$GITHUB_OUTPUT"
+          echo "::notice title=SERVER_URL::${WSS}"
           {
             echo "## Archive Strike — адрес мультиплеер-сервера"
             echo ""
@@ -57,4 +62,14 @@ jobs:
             echo "Сервер живёт, пока работает этот запуск workflow (макс. ~6 часов). Остановить — Cancel workflow run."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "Релей работает: ${WSS}"
-          wait
+
+      - name: Держим сервер включённым
+        run: |
+          echo "Релей: ${{ steps.relay.outputs.server_url }}"
+          while pgrep -f "cloudflared tunnel" > /dev/null; do
+            curl -fsS http://localhost:8080/health > /dev/null 2>&1 && echo "[$(date -u +%H:%M:%SZ)] relay OK" || echo "[$(date -u +%H:%M:%SZ)] relay не отвечает!"
+            sleep 120
+          done
+          echo "Туннель завершился, останавливаем запуск."
+          tail -20 tunnel.log || true
+          tail -20 relay.log || true
