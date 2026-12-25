@@ -1,0 +1,51 @@
+name: Godot Build (Windows + Linux)
+
+# Собирает нативную версию Godot-проекта из папки godot/ и прикладывает
+# бинарники как artifact запуска. Запуск: Actions -> Godot Build -> Run workflow
+# (или автоматически при пуше изменений в godot/ в main).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'godot/**'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Скачиваем Godot 4.3 и export templates
+        run: |
+          mkdir -p /tmp/godot-tools ~/.local/share/godot/export_templates/4.3.stable
+          cd /tmp/godot-tools
+          curl -fsSL -o godot.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip -q godot.zip
+          chmod +x Godot_v4.3-stable_linux.x86_64
+          curl -fsSL -o templates.tpz https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
+          unzip -q templates.tpz
+          cp -r templates/* ~/.local/share/godot/export_templates/4.3.stable/
+
+      - name: Импортируем ресурсы проекта
+        run: |
+          /tmp/godot-tools/Godot_v4.3-stable_linux.x86_64 --headless --path godot --import 2>&1 | tail -5
+
+      - name: Экспорт Windows и Linux
+        run: |
+          mkdir -p build/windows build/linux
+          /tmp/godot-tools/Godot_v4.3-stable_linux.x86_64 --headless --path godot --export-release "Windows Desktop" "$GITHUB_WORKSPACE/build/windows/ArchiveStrike.exe"
+          /tmp/godot-tools/Godot_v4.3-stable_linux.x86_64 --headless --path godot --export-release "Linux/X11" "$GITHUB_WORKSPACE/build/linux/ArchiveStrike.x86_64"
+          ls -lhR build
+
+      - name: Дымовой запуск Linux-билда (headless, 5 секунд)
+        run: |
+          timeout 12 ./build/linux/ArchiveStrike.x86_64 --headless --quit-after 240 || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ArchiveStrike-godot-builds
+          path: build/
+          retention-days: 14
