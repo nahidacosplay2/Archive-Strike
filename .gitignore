@@ -1,0 +1,7 @@
+web/models/
+node_modules/
+server/node_modules/
+Library/ Temp/ Obj/ Logs/ UserSettings/
+unity/Library/ unity/Temp/ unity/Obj/ unity/Logs/
+*.csproj *.sln
+.DS_Store

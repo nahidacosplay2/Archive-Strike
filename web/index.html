@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Archive Strike — Кивос-шутер</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='78' font-size='72'>◎</text></svg>">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three.module.js",
+  "three/addons/": "./vendor/addons/"
+} }
+</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="dotgrid"></div>
+<div id="hurtVig"></div>
+<div id="lowVig"></div>
+
+<!-- ===================== HUD ===================== -->
+<div id="hud" class="hidden">
+  <div id="topCenter">
+    <div id="hudScores"><span id="scoreBlue">0</span><span class="sep">:</span><span id="scorePink">0</span></div>
+    <div id="hudTimer">5:00</div>
+    <div id="hudObj"></div>
+    <div id="bossBar" class="hidden">
+      <div id="bossBarTop"><span id="bossName">BINAH</span><span id="bossPhase">PHASE I</span><span id="bossDiffTag">VERYHARD ×2</span></div>
+      <div id="bossHpWrap"><div id="bossHpFill"></div><div id="bossHpSeg"></div></div>
+      <div id="bossScoreLine">ОЧКИ РЕЙДА <b id="bossScoreNow">0</b> · СМЕРТЕЙ <b id="bossDeathsNow">0</b></div>
+    </div>
+  </div>
+  <div id="topRight">
+    <canvas id="minimap" width="168" height="168"></canvas>
+    <div id="killfeed"></div>
+  </div>
+  <div id="crosshair"><span class="c t"></span><span class="c b"></span><span class="c l"></span><span class="c r"></span><span class="dot"></span></div>
+  <div id="hitmarker"><span></span><span></span><span></span><span></span></div>
+  <div id="centerMsg" class="hidden"></div>
+  <div id="subMsg"></div>
+  <div id="plate">
+    <div id="plateFace"><div id="plateInitials">AR</div><div id="plateHalo">◎</div></div>
+    <div id="plateBars">
+      <div class="barWrap"><div id="hpFill"></div><div id="hpText">100</div></div>
+      <div class="barWrap thin"><div id="shFill"></div></div>
+      <div id="exRow"><span>EX</span><div class="barWrap thin ex"><div id="exFill"></div></div><span id="exPct">0%</span></div>
+      <div id="flyWrap" class="hidden"><span>JET</span><div class="barWrap thin fly"><div id="flyFill"></div></div></div>
+      <div id="plateName">Arisu</div>
+    </div>
+  </div>
+  <div id="weaponBox">
+    <div id="weaponName">—</div>
+    <div id="ammoRow"><span id="ammo">30</span><span id="ammoRes">/ ∞</span><span id="reloadHint"></span></div>
+    <div id="abilityRow">
+      <div class="ab" id="abQ"><div class="cd"></div><b>Q</b><span>рывок</span></div>
+      <div class="ab" id="abE"><div class="cd"></div><b>E</b><span>граната</span></div>
+      <div class="ab ready" id="abX"><div class="cd"></div><b>X</b><span>EX</span></div>
+    </div>
+  </div>
+  <div id="scoreboard" class="hidden"><h3>Таблица боёв</h3><table><thead><tr><th>Боец</th><th>Персонаж</th><th>Фраги</th><th>Смерти</th><th>Очки</th></tr></thead><tbody id="sbBody"></tbody></table></div>
+  <div id="flagHint"></div>
+</div>
+
+<!-- пауза -->
+<div id="pause" class="hidden overlay">
+  <div class="panel">
+    <h2>ПАУЗА</h2>
+    <label>Громкость <input type="range" id="volRange" min="0" max="1" step="0.05" value="0.7"></label>
+    <label>Чувствительность мыши <input type="range" id="sensRange" min="0.4" max="2.4" step="0.1" value="1"></label>
+    <button id="btnResume" class="bigBtn">ПРОДОЛЖИТЬ</button>
+    <button id="btnExitMatch" class="bigBtn ghost">ВЫЙТИ В МЕНЮ</button>
+  </div>
+</div>
+
+<!-- конец матча -->
+<div id="matchEnd" class="hidden overlay">
+  <div class="panel wide">
+    <h2 id="endTitle">ПОБЕДА!</h2>
+    <table><thead><tr><th>Боец</th><th>Персонаж</th><th>Фраги</th><th>Смерти</th><th>Очки</th></tr></thead><tbody id="endBody"></tbody></table>
+    <div id="bossResult" class="hidden"></div>
+    <div class="btnRow"><button id="btnRematch" class="bigBtn">ЕЩЁ РАЗ</button><button id="btnEndMenu" class="bigBtn ghost">В МЕНЮ</button></div>
+  </div>
+</div>
+
+<!-- загрузка -->
+<div id="loading" class="hidden"><div class="spin"></div><div id="loadText">Загружаем Кивос…</div></div>
+<div id="toast" class="hidden"></div>
+
+<!-- ===================== МЕНЮ ===================== -->
+<div id="ui">
+  <header id="topbar">
+    <div class="logo">ARCHIVE<span>STRIKE</span></div>
+    <div class="topRight2">
+      <div id="servStatus" title="Сервер мультиплеера"><span class="dotOff"></span>ЛОКАЛЬНО</div>
+      <div class="profile"><div class="avatar">◎</div><div><div id="profName">Сэнсэй</div><div class="lvl">LEVEL 83 · SCHALE</div></div></div>
+    </div>
+  </header>
+
+  <!-- ГЛАВНЫЙ ЭКРАН -->
+  <section id="screen-main" class="screen">
+    <div id="mainLeft">
+      <div id="heroTitle">КИВОС<br><span>ЖЁСТКАЯ ПЕРЕСТРЕЛКА</span></div>
+      <p class="tagline">Ультракилл-динамика, CS-точность и валорнтовские способности.<br>Распрыжка, ракетные прыжки, полёт Арису и огромный лазер.</p>
+      <div class="menuBtns">
+        <button id="btnQuick" class="bigBtn">▶&nbsp; БЫСТРАЯ ИГРА</button>
+        <button id="btnCreate" class="bigBtn alt">СОЗДАТЬ КОМНАТУ</button>
+        <button id="btnTrain" class="bigBtn alt">ТРЕНИРОВКА</button>
+        <button id="btnBoss" class="bigBtn alt" style="background:linear-gradient(90deg,#5b1230,#a3164f 55%,#5b1230)">☠ БИТВА С БОССАМИ</button>
+        <button id="btnHow" class="bigBtn ghost">КАК ИГРАТЬ</button>
+      </div>
+      <div id="playerBox">
+        <label>Позывной <input id="nickInput" maxlength="16" placeholder="Сэнсэй"></label>
+        <label>Сервер онлайн <input id="serverInput" placeholder="wss://твой-сервер… (пусто = локально с ботами)"></label>
+        <div class="miniRow"><button id="btnServer" class="miniBtn">ПОДКЛЮЧИТЬ</button><input type="range" id="volRange2" min="0" max="1" step="0.05" value="0.7"><span>🔊</span></div>
+      </div>
+    </div>
+    <aside id="charInfo"></aside>
+    <div id="charStripWrap"><div class="stripLabel">ВЫБЕРИ БОЙЦА · все из репозитория моделей<span id="charCount"></span></div><div id="charStrip"></div></div>
+  </section>
+
+  <!-- ЛОББИ / КОМНАТЫ -->
+  <section id="screen-lobby" class="screen hidden">
+    <div class="lobbyGrid">
+      <div class="panel" id="lobbyForm">
+        <h2>СОЗДАТЬ КОМНАТУ</h2>
+        <label>Название <input id="roomName" maxlength="28" value="Моя комната"></label>
+        <div class="lbl" id="fmtLbl">Формат</div><div id="fmtChips" class="chips"></div>
+        <div class="lbl">Режим</div><div id="modeChips" class="chips"></div>
+        <div id="bossSelWrap" class="hidden">
+          <div class="lbl">Босс <span class="hint">(Decagrammaton · модели из репозитория)</span></div>
+          <div id="bossGrid"></div>
+          <div id="bossHint" class="hint" style="margin-top:6px;font-size:12px;color:#9fd4ff;line-height:1.4"></div>
+        </div>
+        <div id="bossDiffWrap" class="hidden">
+          <div class="lbl">Сложность рейда <span class="hint" id="diffMultHint"></span></div>
+          <div id="bossDiffChips" class="chips"></div>
+        </div>
+        <div class="lbl">Карта <span class="hint">(авто-подбор по числу игроков)</span></div>
+        <select id="mapSel"></select>
+        <div class="row2">
+          <label>Время <select id="timeSel"><option value="3">3 мин</option><option value="5" selected>5 мин</option><option value="8">8 мин</option><option value="12">12 мин</option></select></label>
+          <label>Лимит очков <input id="scoreLim" type="number" min="5" max="500" value="30"></label>
+        </div>
+        <label class="chk"><input type="checkbox" id="privChk"> Закрытая комната (по коду)</label>
+        <div id="roomCodeLine">Код комнаты: <b id="roomCode">—</b></div>
+        <div class="lbl">Боты</div>
+        <div class="botRow"><span>В мою команду</span><button class="pm" data-k="ally" data-d="-1">−</button><b id="allyN">1</b><button class="pm" data-k="ally" data-d="1">+</button></div>
+        <div class="botRow" id="enemyBotRow"><span>Против меня</span><button class="pm" data-k="enemy" data-d="-1">−</button><b id="enemyN">2</b><button class="pm" data-k="enemy" data-d="1">+</button></div>
+        <label>Сложность ботов <select id="diffSel"><option value="0">Прогулка</option><option value="1" selected>Шалке-стандарт</option><option value="2">Без пощады</option></select></label>
+        <button id="btnPlayRoom" class="bigBtn">ИГРАТЬ</button>
+        <button id="btnBackMain" class="bigBtn ghost">НАЗАД</button>
+      </div>
+      <div class="panel" id="roomsPanel">
+        <h2>КОМНАТЫ <span id="roomsNetTag" class="tag">локальные</span></h2>
+        <div id="lobbyStatus">Онлайн-сервер не подключён: доступны локальные комнаты и игра с ботами. Чтобы играть с друзьями — укажи сервер в главном меню (см. README) или дождись свободных комнат справа.</div>
+        <div id="roomsList"></div>
+        <div class="joinRow"><input id="joinCode" placeholder="Код комнаты, напр. KB-4821" maxlength="10"><button id="btnJoinCode" class="miniBtn">ВОЙТИ ПО КОДУ</button></div>
+        <button id="btnRefreshRooms" class="miniBtn">ОБНОВИТЬ СПИСОК</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- КАК ИГРАТЬ -->
+  <section id="screen-how" class="screen hidden">
+    <div class="panel howPanel">
+      <h2>КАК ИГРАТЬ</h2>
+      <div class="keys">
+        <div><b>W A S D</b> движение</div><div><b>МЫШЬ</b> обзор · <b>ЛКМ</b> огонь</div>
+        <div><b>ПРОБЕЛ</b> прыжок (держи — распрыжка!)</div><div><b>_SHIFT_</b> спринт</div>
+        <div><b>Q</b> способность</div><div><b>E</b> граната (отталкивает — ракетный прыжок!)</div>
+        <div><b>X</b> EX-ультимейт (когда шкала полная)</div><div><b>R</b> перезарядка</div>
+        <div><b>C</b> присесть</div><div><b>TAB</b> таблица</div><div><b>ESC</b> пауза</div>
+      </div>
+      <h3>Секреты динамики</h3>
+      <ul>
+        <li><b>Распрыжка:</b> прыгай в ритме движения и стрейфись (A/D + мышь) — скорость растёт выше базы.</li>
+        <li><b>Взрывной прыжок:</b> выстрели гранатой/ракетой под ноги или по бочке рядом — взрыв подбросит тебя. Так улетают на крыши.</li>
+        <li><b>Arisu (Armed):</b> в воздухе держи ПРОБЕЛ — полёт на энергии. EX — исполинский лазер через всё поле.</li>
+        <li><b>Пады:</b> голубые прыжковые площадки подбрасывают наверх с разгона.</li>
+        <li>Бочки взрываются и подбрасывают всех вокруг — используй как лифт и как оружие.</li>
+      </ul>
+      <h3>☠ Босс-рейды Decagrammaton</h3>
+      <ul>
+        <li><b>Битва с боссом:</b> выбери одного из 11 боссов — Binah, Chesed, Hod, Kether, Geburah, Chokmah, Tiphareth, Yesod, Daath, Malkuth и саму Decagrammaton.</li>
+        <li><b>Босс-раш:</b> все 11 подряд. После каждого босса — лечение, смерти режут очки.</li>
+        <li><b>Сложность:</b> Normal → Hard → VeryHard → HardCore → Extreme → Insane → Torment → Lunatic. Чем выше — тем толще босс, больнее удары… и больше множитель очков в финале (до ×20!).</li>
+        <li><b>Ein · Sof · Ohr:</b> три Пророка сразу. Sof лечит сестёр и прикрывает щитом — бей её первой?</li>
+        <li><b>??? секретный рейд:</b> откроется после победы над Decagrammaton или прохождения босс-раша…</li>
+      </ul>
+      <button id="btnHowBack" class="bigBtn">ПОНЯЛ, В БОЙ!</button>
+    </div>
+  </section>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

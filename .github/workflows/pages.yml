@@ -1,0 +1,38 @@
+name: Deploy Archive Strike to GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Копируем модели персонажей и музыку в публикуемую сборку
+        run: |
+          mkdir -p web/models
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            cp "BlueArchiveModels-main/$f" web/models/ || echo "skip: $f"
+          done < web/models.manifest.txt
+          cp "Arisu_(Battle)_Gachaget.ogg" web/ || true
+          ls -lh web/models | head -20
+      - name: Копируем FBX-модели боссов Decagrammaton (11 боссов + текстуры)
+        run: |
+          for d in "Binah/Models/Binah_Original" "Chesed/Models/Chesed_Original" "Hod/Models/HOD_Original" "Kether/Models/Kether_Decagram_Vulcan" "Geburah/Models/EN0010_Original" "Chokmah/Models/EN0009_Original" "Tiphareth/Models/EN0011_Original_01" "Yesod/Models/EN0013_Original" "Malkuth/Models/EN0015_Original" "Decagrammaton/Models/EN0020_Original"; do
+            mkdir -p "web/boss/$d"
+            cp "BlueArchiveModels-boss/$d"/*.fbx "BlueArchiveModels-boss/$d"/*.png "web/boss/$d/" || echo "skip boss: $d"
+          done
+          du -sh web/boss
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+      - uses: actions/deploy-pages@v4
