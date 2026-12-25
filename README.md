@@ -28,7 +28,7 @@ python3 -m http.server 8080 --bind 0.0.0.0
 
 ## GitHub Pages (бесплатный хостинг самой игры)
 
-В репозитории есть workflow `.github/workflows/pages.yml`: при пуше в `main` он собирает `web/` вместе с моделями персонажей (`web/models.manifest.txt`) и музыкой и публикует на GitHub Pages. Включи в настройках репозитория **Settings → Pages → Source: GitHub Actions**.
+В репозитории есть workflow `.github/workflows/pages.yml`: при пуше в `main` он собирает `web/` вместе с моделями персонажей (`web/models.manifest.txt`), FBX-моделями боссов и музыкой и публикует на GitHub Pages. Pages включается автоматически (`enablement: true` в `configure-pages`) — вручную в настройках ничего нажимать не нужно. Игра онлайн: `https://nahidacosplay2.github.io/Archive-Strike/`.
 
 ## Управление
 
