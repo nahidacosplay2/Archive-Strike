@@ -25,6 +25,11 @@
     <div id="hudScores"><span id="scoreBlue">0</span><span class="sep">:</span><span id="scorePink">0</span></div>
     <div id="hudTimer">5:00</div>
     <div id="hudObj"></div>
+    <div id="bossBar" class="hidden">
+      <div id="bossBarTop"><span id="bossName">BINAH</span><span id="bossPhase">PHASE I</span><span id="bossDiffTag">VERYHARD ×2</span></div>
+      <div id="bossHpWrap"><div id="bossHpFill"></div><div id="bossHpSeg"></div></div>
+      <div id="bossScoreLine">ОЧКИ РЕЙДА <b id="bossScoreNow">0</b> · СМЕРТЕЙ <b id="bossDeathsNow">0</b></div>
+    </div>
   </div>
   <div id="topRight">
     <canvas id="minimap" width="168" height="168"></canvas>
@@ -73,6 +78,7 @@
   <div class="panel wide">
     <h2 id="endTitle">ПОБЕДА!</h2>
     <table><thead><tr><th>Боец</th><th>Персонаж</th><th>Фраги</th><th>Смерти</th><th>Очки</th></tr></thead><tbody id="endBody"></tbody></table>
+    <div id="bossResult" class="hidden"></div>
     <div class="btnRow"><button id="btnRematch" class="bigBtn">ЕЩЁ РАЗ</button><button id="btnEndMenu" class="bigBtn ghost">В МЕНЮ</button></div>
   </div>
 </div>
@@ -100,6 +106,7 @@
         <button id="btnQuick" class="bigBtn">▶&nbsp; БЫСТРАЯ ИГРА</button>
         <button id="btnCreate" class="bigBtn alt">СОЗДАТЬ КОМНАТУ</button>
         <button id="btnTrain" class="bigBtn alt">ТРЕНИРОВКА</button>
+        <button id="btnBoss" class="bigBtn alt" style="background:linear-gradient(90deg,#5b1230,#a3164f 55%,#5b1230)">☠ БИТВА С БОССАМИ</button>
         <button id="btnHow" class="bigBtn ghost">КАК ИГРАТЬ</button>
       </div>
       <div id="playerBox">
@@ -118,8 +125,17 @@
       <div class="panel" id="lobbyForm">
         <h2>СОЗДАТЬ КОМНАТУ</h2>
         <label>Название <input id="roomName" maxlength="28" value="Моя комната"></label>
-        <div class="lbl">Формат</div><div id="fmtChips" class="chips"></div>
+        <div class="lbl" id="fmtLbl">Формат</div><div id="fmtChips" class="chips"></div>
         <div class="lbl">Режим</div><div id="modeChips" class="chips"></div>
+        <div id="bossSelWrap" class="hidden">
+          <div class="lbl">Босс <span class="hint">(Decagrammaton · модели из репозитория)</span></div>
+          <div id="bossGrid"></div>
+          <div id="bossHint" class="hint" style="margin-top:6px;font-size:12px;color:#9fd4ff;line-height:1.4"></div>
+        </div>
+        <div id="bossDiffWrap" class="hidden">
+          <div class="lbl">Сложность рейда <span class="hint" id="diffMultHint"></span></div>
+          <div id="bossDiffChips" class="chips"></div>
+        </div>
         <div class="lbl">Карта <span class="hint">(авто-подбор по числу игроков)</span></div>
         <select id="mapSel"></select>
         <div class="row2">
@@ -130,7 +146,7 @@
         <div id="roomCodeLine">Код комнаты: <b id="roomCode">—</b></div>
         <div class="lbl">Боты</div>
         <div class="botRow"><span>В мою команду</span><button class="pm" data-k="ally" data-d="-1">−</button><b id="allyN">1</b><button class="pm" data-k="ally" data-d="1">+</button></div>
-        <div class="botRow"><span>Против меня</span><button class="pm" data-k="enemy" data-d="-1">−</button><b id="enemyN">2</b><button class="pm" data-k="enemy" data-d="1">+</button></div>
+        <div class="botRow" id="enemyBotRow"><span>Против меня</span><button class="pm" data-k="enemy" data-d="-1">−</button><b id="enemyN">2</b><button class="pm" data-k="enemy" data-d="1">+</button></div>
         <label>Сложность ботов <select id="diffSel"><option value="0">Прогулка</option><option value="1" selected>Шалке-стандарт</option><option value="2">Без пощады</option></select></label>
         <button id="btnPlayRoom" class="bigBtn">ИГРАТЬ</button>
         <button id="btnBackMain" class="bigBtn ghost">НАЗАД</button>
@@ -163,6 +179,14 @@
         <li><b>Arisu (Armed):</b> в воздухе держи ПРОБЕЛ — полёт на энергии. EX — исполинский лазер через всё поле.</li>
         <li><b>Пады:</b> голубые прыжковые площадки подбрасывают наверх с разгона.</li>
         <li>Бочки взрываются и подбрасывают всех вокруг — используй как лифт и как оружие.</li>
+      </ul>
+      <h3>☠ Босс-рейды Decagrammaton</h3>
+      <ul>
+        <li><b>Битва с боссом:</b> выбери одного из 11 боссов — Binah, Chesed, Hod, Kether, Geburah, Chokmah, Tiphareth, Yesod, Daath, Malkuth и саму Decagrammaton.</li>
+        <li><b>Босс-раш:</b> все 11 подряд. После каждого босса — лечение, смерти режут очки.</li>
+        <li><b>Сложность:</b> Normal → Hard → VeryHard → HardCore → Extreme → Insane → Torment → Lunatic. Чем выше — тем толще босс, больнее удары… и больше множитель очков в финале (до ×20!).</li>
+        <li><b>Ein · Sof · Ohr:</b> три Пророка сразу. Sof лечит сестёр и прикрывает щитом — бей её первой?</li>
+        <li><b>??? секретный рейд:</b> откроется после победы над Decagrammaton или прохождения босс-раша…</li>
       </ul>
       <button id="btnHowBack" class="bigBtn">ПОНЯЛ, В БОЙ!</button>
     </div>

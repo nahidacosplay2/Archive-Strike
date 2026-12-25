@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CHARS, charById, MAPS, mapById, autoMap, formatById } from './data.js';
+import { CHARS, charById, MAPS, mapById, autoMap, formatById, BOSSES, bossById, diffById, RUSH_ORDER } from './data.js';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { sfx } from './audio.js';
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t;
@@ -26,6 +27,13 @@ function letterSprite(txt,color){
 }
 const hexCss=h=>'#'+h.toString(16).padStart(6,'0');
 
+let _glowTex=null;
+function glowTexture(){ if(_glowTex) return _glowTex;
+  const c=document.createElement('canvas'); c.width=c.height=128;
+  const x=c.getContext('2d'); const gr=x.createRadialGradient(64,64,2,64,64,64);
+  gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(0.4,'rgba(255,255,255,0.45)'); gr.addColorStop(1,'rgba(255,255,255,0)');
+  x.fillStyle=gr; x.fillRect(0,0,128,128);
+  _glowTex=new THREE.CanvasTexture(c); return _glowTex; }
 export class Game {
   constructor(canvas){
     this.canvas=canvas;
@@ -43,7 +51,8 @@ export class Game {
     this.flashLight=new THREE.PointLight(0xffcc66,0,26,1.6); this.scene.add(this.flashLight);
     this.loader=new GLTFLoader(); this.modelCache=new Map();
     this.keys=new Set(); this.mode='menu'; this.entities=[]; this.projectiles=[]; this.effects=[];
-    this.turrets=[]; this.time=0; this.world=new THREE.Group(); this.scene.add(this.world);
+    this.turrets=[]; this.time=0;
+    this.bossCache=new Map(); this.bosses=[]; this.blackholes=[]; this.bossTimers=[]; this.bossDiff=diffById('veryhard'); this.bossScore=0; this.bossDeaths=0; this.bossResult=null; this.rushIdx=0; this.rushDoneNames=[]; this.world=new THREE.Group(); this.scene.add(this.world);
     this.entGroup=new THREE.Group(); this.scene.add(this.entGroup);
     this.cfg=null; this.local=null; this.shotMode=false;
     this.onKillFeed=()=>{}; this.onMatchEnd=()=>{}; this.onHudText=()=>{};
@@ -128,6 +137,7 @@ export class Game {
     root.scale.setScalar(sc);
     root.position.set(-mn.x*sc, -mn.y*sc, -mn.z*sc);
     const wrap=new THREE.Group(); wrap.add(root);
+    wrap.rotation.y=Math.PI; // GLB-модели фронтально смотрят в +Z, а сущности игры — в −Z: разворачиваем
     // кольцо-хало над головой + тим-цветной ореол
     const halo=new THREE.Mesh(new THREE.TorusGeometry(0.34,0.045,10,28), new THREE.MeshBasicMaterial({color:new THREE.Color(ch.accent)}));
     halo.rotation.x=Math.PI/2; halo.position.y=1.78; halo.name='__halo'; wrap.add(halo);
@@ -185,7 +195,8 @@ export class Game {
     while(this.menuGroup.children.length) this.menuGroup.remove(this.menuGroup.children[0]);
     const ch=charById(charId);
     const {obj,mixer,actions}=await this.instantiate(charId);
-    obj.position.y=0.5; this.menuGroup.add(obj);
+    obj.position.y=0.5; obj.rotation.y=Math.PI; // в меню модель должна смотреть на камеру (+Z)
+    this.menuGroup.add(obj);
     this.menuMixer=mixer; this.menuActions=actions;
     const idle=this.pickAnim(actions,0,false); if(idle){ idle.play(); }
     // декоративные крылья/пушки для Armed
@@ -348,16 +359,19 @@ export class Game {
   // ---------- матч ----------
   async startMatch(cfg, localCharId, localName){
     this.cfg=cfg; this.mode='loading';
-    const fmt=formatById(cfg.format);
+    const isBossMode = cfg.mode==='boss'||cfg.mode==='bossrush';
+    const fmt = isBossMode? formatById('1v1') : formatById(cfg.format);
+    if(isBossMode){ this.bossDiff=diffById(cfg.bossDiffId||'veryhard'); this.bossScore=0; this.bossDeaths=0; this.bossResult=null; this.rushIdx=0; this.rushDoneNames=[]; }
     const total=cfg.roster?cfg.roster.length:fmt.players;
     const map= cfg.mapId && cfg.mapId!=='auto'? mapById(cfg.mapId) : autoMap(total);
     if(this.backdrop) this.backdrop.visible=false;
     this.buildMap(map);
     // сущности
     while(this.entGroup.children.length) this.entGroup.remove(this.entGroup.children[0]);
-    this.entities=[]; this.projectiles=[]; this.turrets=[]; this.effects.forEach(e=>this.scene.remove(e.obj)); this.effects=[];
-    const roster=cfg.roster||this.buildRoster(cfg,fmt);
+    this.entities=[]; this.bosses=[]; this.projectiles=[]; this.turrets=[]; this.effects.forEach(e=>this.scene.remove(e.obj)); this.effects=[]; this.blackholes.forEach(h=>this.scene.remove(h.mesh)); this.blackholes=[]; this.bossTimers=[];
+    const roster=cfg.roster||(isBossMode? this.buildBossRoster(cfg) : this.buildRoster(cfg,fmt));
     const uniq=[...new Set(roster.map(r=>r.charId))];
+    if(cfg.bossId==='secret') for(const cid of ['arisu_armed','kei']) if(!uniq.includes(cid)) uniq.push(cid);
     await Promise.all(uniq.map(id=>this.loadChar(id)));
     let spawnIdx={};
     for(const r of roster){
@@ -365,11 +379,12 @@ export class Game {
       this.entities.push(e); this.entGroup.add(e.group);
       if(r.local){ this.local=e; this.buildViewmodel(r.charId); }
     }
+    if(isBossMode) await this.spawnBossFight(cfg,map);
     this.shotMode=!!cfg.shotMode;
     if(this.shotMode&&this.local&&this.local.modelRoot) this.local.modelRoot.visible=true;
     if(this.local && !cfg.roster?.[0]?.remote){ /* локальный игрок всегда первый слот по умолчанию */ }
     // режим
-    this.scores={}; this.timeLeft= cfg.mode==='train'? 0 : (cfg.timeMin||5)*60; this.modeTime=0;
+    this.scores={}; this.timeLeft= (cfg.mode==='train'||isBossMode)? 0 : (cfg.timeMin||5)*60; this.modeTime=0;
     this.scoreLimit=cfg.scoreLimit|| (cfg.mode==='ffa'?15: cfg.mode==='ctf'?3: cfg.mode==='dom'?120: 30);
     this.flags=null; this.points=null; this.king=null; this.over=false; this.endTimer=0;
     if(cfg.mode==='ctf'){
@@ -486,7 +501,7 @@ export class Game {
     if(this.over) return; this.over=true; this.mode='over'; this.endTimer=0;
     sfx.bgmPlay(false); sfx.flag();
     document.exitPointerLock?.();
-    this.onMatchEnd(winnerText, this.entities.map(e=>({name:e.name,char:e.char.name+' '+e.char.style,team:e.team,kills:e.kills,deaths:e.deaths,score:e.score,local:e.isLocal})));
+    this.onMatchEnd(winnerText, this.entities.filter(x=>x.team!==99).map(e=>({name:e.name,char:e.char.name+' '+e.char.style,team:e.team,kills:e.kills,deaths:e.deaths,score:e.score,local:e.isLocal})));
   }
   // ---------- физика ----------
   stepEntity(e,dt,inp){
@@ -579,7 +594,7 @@ export class Game {
   }
   rayHitEnemy(o,d,range,e){
     // сегмент тела [feet+0.15 .. feet+1.68]
-    const a=this._tmp.set(e.pos.x,e.pos.y+0.15,e.pos.z), b=this.eyePos(e,this._tmp2); b.y=e.pos.y+1.68;
+    const a=this._tmp.set(e.pos.x,e.pos.y+(e.hitY0??0.15),e.pos.z), b=this.eyePos(e,this._tmp2); b.y=e.pos.y+(e.hitH1??1.68);
     // расстояние от луча до сегмента: сэмплируем ближайшую точку тела по параметру
     const ab=this._tmp3.copy(b).sub(a);
     const ao=this._tmp.clone().copy(o).multiplyScalar(-1).add(a); // a-o
@@ -595,7 +610,7 @@ export class Game {
       if(dist<bestD){ bestD=dist; bestT=t; bestY=py; }
     }
     void ao; void dDotAb; void abLen2;
-    if(bestD<0.62) return {t:bestT, head: bestY>e.pos.y+1.42, dist:bestD};
+    if(bestD<(e.hitR??0.62)) return {t:bestT, head: bestY>e.pos.y+(e.hitHeadY??1.42), dist:bestD};
     return null;
   }
   canTarget(shooter,victim){
@@ -655,7 +670,7 @@ export class Game {
     const col=new THREE.Color(w.type==='expl'||owner.char.id.startsWith('momoi')||owner.char.id.startsWith('yuzu')?0xffa03c:owner.char.accent);
     const m=new THREE.Mesh(new THREE.SphereGeometry(w.type==='expl'?0.22:0.14,12,10),new THREE.MeshBasicMaterial({color:col}));
     m.position.copy(pos); this.scene.add(m);
-    const glow=new THREE.Sprite(new THREE.SpriteMaterial({color:col,transparent:true,opacity:0.7,blending:THREE.AdditiveBlending,depthWrite:false}));
+    const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTexture(),color:col,transparent:true,opacity:0.7,blending:THREE.AdditiveBlending,depthWrite:false}));
     glow.scale.set(1.3,1.3,1); m.add(glow);
     this.projectiles.push({mesh:m,vel:vel.clone(),owner,dmg:w.dmg*(owner.odT>0?2:1),aoe:w.aoe||0,type:w.type==='expl'?'expl':'proj',grav:w.gravityProj?14:0,life:5,homing:homing||null,trailT:0});
     if(owner.isLocal && this.net?.room) this.net.sendEvent({k:'proj',from:owner.id,o:pos.toArray(),v:vel.toArray(),type:w.type,aoe:w.aoe||0,dmg:w.dmg});
@@ -668,7 +683,16 @@ export class Game {
       if(victim.isBot && attacker?.isLocal && !this.cfg.isHost){ this.net.sendEvent({k:'dmg',target:victim.id,amt:Math.round(amount),by:attacker.id}); return; }
     }
     let dmg=amount;
-    if(attacker && attacker!==victim){ attacker.dmgDone+=dmg; }
+    if(victim.isBoss&&attacker&&attacker!==victim){
+      if(victim.bossDef.id==='malkuth'){
+        if(this.entities.some(x=>x.isMinionOf===victim.id&&x.alive)) dmg*=0.5;
+        if(this.time<(victim.bossState.groggyEnd||0)) dmg*=1.7;
+      }
+      if(victim.bossKind==='ein'||victim.bossKind==='ohr'){
+        if(this.bosses.find(b=>b.bossKind==='sof'&&b.alive)) dmg*=0.75;
+      }
+    }
+    if(attacker && attacker!==victim){ attacker.dmgDone+=dmg; if(attacker.isLocal&&victim.isBoss) this.bossScore=(this.bossScore||0)+Math.round(Math.min(dmg,Math.max(0,victim.hp))*2); }
     if(victim.shield>0){ const absorbed=Math.min(victim.shield,dmg); victim.shield-=absorbed; dmg-=absorbed; }
     victim.hp-=dmg;
     if(attacker){ attacker.energy=clamp(attacker.energy+(amount*0.12),0,100); }
@@ -679,7 +703,20 @@ export class Game {
     if(victim.hp<=0) this.kill(victim,attacker,head);
   }
   kill(victim,attacker,head){
-    victim.alive=false; victim.hp=0; victim.deaths++; victim.respawnT= this.cfg.mode==='train'?1.2:2.6;
+    victim.alive=false; victim.hp=0;
+    if(victim.isBoss){
+      victim.deaths=1;
+      if(attacker){ attacker.kills++; attacker.energy=clamp(attacker.energy+16,0,100);
+        if(attacker.isLocal) sfx.kill();
+        this.onKillFeed({killer:attacker.name,victim:'☠ '+victim.name,head:!!head,killerTeam:attacker.team,victimTeam:99,localKill:attacker.isLocal});
+        if(attacker.isLocal) this.bossScore=(this.bossScore||0)+(victim.bossDef.score||10000); }
+      if(attacker&&this.net?.room) this.net.sendEvent({k:'kill',by:attacker.id,victim:victim.id,head:!!head});
+      this.onBossDown(victim);
+      return;
+    }
+    victim.deaths++;
+    if(victim.isLocal&&(this.cfg.mode==='boss'||this.cfg.mode==='bossrush')) this.bossDeaths=(this.bossDeaths||0)+1;
+    victim.respawnT= this.cfg.mode==='train'?1.2:2.6;
     const killerName=attacker?attacker.name:'???';
     if(attacker){ attacker.kills++; attacker.energy=clamp(attacker.energy+16,0,100);
       if(attacker.isLocal) sfx.kill();
@@ -815,6 +852,10 @@ export class Game {
       setTimeout(()=>this.explodeAt(V3(b.x,b.y+0.6,b.z),owner,85,4.4,0xffa03c),120); } }
     for(const en of this.entities){
       if(!en.alive) continue;
+      if(en.isBoss){ if(en!==owner){ const cy=clamp(pos.y,en.pos.y,en.pos.y+(en.hitH1||1.8));
+        const dd=Math.hypot(pos.x-en.pos.x,pos.y-cy,pos.z-en.pos.z); const RR=aoe+(en.hitR||0.7);
+        if(dd<RR){ const fall=clamp(1-dd/RR,0.3,1); this.applyDamage(en,dmg*fall,owner,false); } }
+        continue; }
       const c=en.pos.clone().setY(en.pos.y+1); const dist=c.distanceTo(pos);
       const R=aoe+1.1; if(dist>R) continue;
       const fall=1-dist/R;
@@ -849,11 +890,14 @@ export class Game {
       if(mp.y<this.groundHeightAt(mp.x,mp.z,prev.y+1)+0.12) boom=true;
       if(!boom) for(const b of this.colliders){ if(Math.abs(mp.x-b.x)<=b.w/2&&Math.abs(mp.z-b.z)<=b.d/2&&mp.y>=b.y0&&mp.y<=b.y1){ boom=true; break; } }
       if(!boom) for(const en of this.entities){ if(!en.alive||en===p.owner) continue;
-        if(Math.hypot(mp.x-en.pos.x,mp.z-en.pos.z)<0.75&&mp.y>en.pos.y-0.2&&mp.y<en.pos.y+1.85){ boom=true; break; } }
+        if(Math.hypot(mp.x-en.pos.x,mp.z-en.pos.z)<(en.hitR??0.75)&&mp.y>en.pos.y-0.2&&mp.y<en.pos.y+(en.hitH1??1.85)){ boom=true; break; } }
       if(boom||p.life<=0){
         if(p.type==='expl') this.explodeAt(mp.clone(),p.owner,p.dmg,p.aoe,p.owner?p.owner.char.accent:'#ffa03c');
         else { this.spawnImpact(mp,0x9fe8ff);
-          for(const en of this.entities){ if(en.alive&&en!==p.owner&&this.canTarget(p.owner,en)&&en.pos.distanceTo(mp)<0.9) this.applyDamage(en,p.dmg,p.owner,false); } }
+          for(const en of this.entities){ if(en.alive&&en!==p.owner&&this.canTarget(p.owner,en)){
+          const dy=clamp(mp.y-en.pos.y,-0.3,(en.hitH1??1.8)+0.3);
+          const cy=en.pos.y+dy; const dd=Math.hypot(mp.x-en.pos.x,mp.y-cy,mp.z-en.pos.z);
+          if(dd<(en.hitR??0.75)+0.45) this.applyDamage(en,p.dmg,p.owner,false); } } }
         this.scene.remove(p.mesh); this.projectiles.splice(i,1);
       }
     }
@@ -1190,7 +1234,7 @@ export class Game {
     const localInp={ mx:(kd('KeyD')?1:0)-(kd('KeyA')?1:0), mz:(kd('KeyW')?1:0)-(kd('KeyS')?1:0),
       jump:kd('Space'), fly:kd('Space'), sprint:kd('ShiftLeft')||kd('ShiftRight') };
     for(const e of this.entities){
-      if(!e.alive){ if(e.respawnT>0){ e.respawnT-=dt; if(e.respawnT<=0&&!this.over){ this.respawn(e); } } continue; }
+      if(!e.alive){ if(e.respawnT>0&&!e.isBoss){ e.respawnT-=dt; if(e.respawnT<=0&&!this.over){ this.respawn(e); } } continue; }
       e.cdAbility=Math.max(0,e.cdAbility-dt); e.cdGadget=Math.max(0,e.cdGadget-dt);
       if(e.isLocal){ this.stepEntity(e,dt,localInp);
         // автоперезарядка
@@ -1229,11 +1273,11 @@ export class Game {
       // модель
       e.group.position.copy(e.pos);
       if(!e.isLocal){ e.group.rotation.set(0,e.yaw,0);
-        if(e.flying) e.group.rotation.x=-0.35; else if(!e.grounded) e.group.rotation.x=0.12; else e.group.rotation.x=0; }
+        if(e.isBoss) e.group.rotation.x=0; else if(e.flying) e.group.rotation.x=-0.35; else if(!e.grounded) e.group.rotation.x=0.12; else e.group.rotation.x=0; }
       if(e.shield>0&&e.bubble) e.bubble.material.opacity=lerp(e.bubble.material.opacity,0.16,dt*8);
       else if(e.bubble) e.bubble.material.opacity=lerp(e.bubble.material.opacity,0,dt*8);
       // анимации
-      if(!e.isLocal&&e.mixer){ const sp2=Math.hypot(e.vel.x,e.vel.z);
+      if(!e.isLocal&&!e.isBoss&&e.mixer){ const sp2=Math.hypot(e.vel.x,e.vel.z);
         const want=this.pickAnim(e.actions,sp2,!e.grounded);
         if(want&&want!==e.curAnim){ if(e.curAnim) e.curAnim.fadeOut(0.12); want.reset().fadeIn(0.12).play(); e.curAnim=want; }
         e.mixer.update(dt); }
@@ -1244,7 +1288,7 @@ export class Game {
     }
     // турели, снаряды, эффекты
     this.updateTurrets(dt); this.updateProjectiles(dt); this.updateEffects(dt);
-    this.updateModes(dt); this.updatePickups(dt);
+    this.updateModes(dt); this.updatePickups(dt); this.updateBosses(dt);
     // очки за убийства в королевском режиме уже в kill()
     // камера локального игрока
     if(L){
@@ -1345,7 +1389,7 @@ export class Game {
     if(s.points&&this.points) s.points.forEach((ps,i)=>{ const p=this.points[i]; if(p){ p.owner=ps.o; p.prog=ps.pr; } });
   }
   // ---------- меню / отладка ----------
-  toMenu(){
+  toMenu(){ this.blackholes?.forEach(h=>this.scene.remove(h.mesh)); this.blackholes=[]; this.bossTimers=[]; this.bosses=[];
     this.mode='menu'; this.cfg=null; this.local=null;
     while(this.entGroup.children.length) this.entGroup.remove(this.entGroup.children[0]);
     while(this.world.children.length) this.world.remove(this.world.children[0]);
@@ -1359,6 +1403,700 @@ export class Game {
     this.setupMenuBackdropCamera();
   }
   setupMenuBackdropCamera(){ this.camera.position.set(0,1.55,4.4); this.camera.lookAt(0,1.3,0); }
+  // ---------- БОСС-РЕЙДЫ: загрузка моделей, спавн, ИИ ----------
+  buildBossRoster(cfg){
+    const roster=[{name:cfg.localName||'Сэнсэй',charId:cfg.localChar||'arisu_armed',team:0,local:true}];
+    const shuffled=[...CHARS].sort(()=>Math.random()-0.5); let ci=0;
+    const ally=cfg.allyBots??0;
+    for(let i=0;i<ally;i++) roster.push({name:BOT_NAMES[(Math.random()*BOT_NAMES.length)|0],charId:shuffled[(ci++)%shuffled.length].id,team:0,bot:true });
+    roster.forEach(r=>r.difficulty=cfg.difficulty??1);
+    return roster;
+  }
+  bossUrls(def){
+    const f=def.fbx.split('/').map(encodeURIComponent).join('/');
+    return [`boss/${f}`, `../BlueArchiveModels-boss/${f}`];
+  }
+  async loadBossFBX(def){
+    if(!this.bossCache.has(def.id)){
+      const p=(async()=>{
+        for(const u of this.bossUrls(def)){
+          try{ const r=await fetch(u); if(!r.ok) continue;
+            const buf=await r.arrayBuffer();
+            return { buf, dir:u.slice(0,u.lastIndexOf('/')+1) }; }catch(e){}
+        }
+        return null;
+      })();
+      this.bossCache.set(def.id,p);
+    }
+    const got=await this.bossCache.get(def.id);
+    if(!got) return { obj:this.fallbackBossModel(def), actions:{}, hitR:def.hitR||2, height:def.height||5 };
+    return this.parseBossFBX(def,got);
+  }
+  parseBossFBX(def,{buf,dir}){
+    const grp=new FBXLoader().parse(buf,dir);
+    grp.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.frustumCulled=false; } });
+    // Текстуры: FBXLoader может подхватить _Mask.png вместо диффуза — насильно ставим диффузные PNG босса
+    const texLoader=new THREE.TextureLoader();
+    const files=def.texFiles&&def.texFiles.length?def.texFiles:[def.tex].filter(Boolean);
+    const texCache=new Map();
+    const getTex=(f)=>{ if(!texCache.has(f)){ try{ const t=texLoader.load(dir+f);
+        t.colorSpace=THREE.SRGBColorSpace; t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
+        texCache.set(f,t); }catch(e){ texCache.set(f,null); } } return texCache.get(f); };
+    const pickTex=(m)=>{
+      if(!files.length) return null;
+      const nm=(m.name||'').toLowerCase();
+      for(const f of files){
+        const parts=f.replace(/\.(png|jpg|jpeg)$/i,'').toLowerCase().split('_');
+        const key=parts[parts.length-1];
+        if(key&&key.length>2&&['body','face','hair','weapon','eyemouth','halo'].includes(key)&&nm.includes(key)) return f;
+      }
+      return def.tex||files[0];
+    };
+    grp.traverse(o=>{ if(o.isMesh){ const ms=Array.isArray(o.material)?o.material:[o.material];
+      ms.forEach(m=>{ if(m){ const f=pickTex(m); const t=f?getTex(f):null;
+        if(t){ m.map=t; if(m.color) m.color.setHex(0xffffff); m.needsUpdate=true; } } }); } });
+    grp.updateMatrixWorld(true);
+    let box=new THREE.Box3().setFromObject(grp);
+    const size=box.getSize(V3());
+    const wrap=new THREE.Group(); wrap.add(grp);
+    if(size.y<size.z*0.9&&size.y<size.x){ // модель «лёжа» (Z-up) — поднять
+      grp.rotation.x=-Math.PI/2; grp.updateMatrixWorld(true);
+      box=new THREE.Box3().setFromObject(grp); box.getSize(size);
+    }
+    const hTarget=def.height||5.5;
+    const sc=hTarget/Math.max(0.5,size.y);
+    const cen=box.getCenter(V3());
+    grp.scale.setScalar(sc);
+    grp.position.set(-cen.x*sc,-box.min.y*sc,-cen.z*sc);
+    const hitR=clamp(Math.max(size.x,size.z)*sc*0.34,0.9,3.4);
+    const anims=(grp.animations||[]).map(a=>{ const c=a.clone();
+      // .scale-треки у BA часто мусорные; у Hod кости щупалец ломают скининг (неравномерный масштаб в иерархии FBX) — их не анимируем
+      c.tracks=c.tracks.filter(t=>!t.name.endsWith('.scale') && !(def.noTentacleAnim&&/tentacle/i.test(t.name))); return c; });
+    const actions={}; anims.forEach(a=>actions[a.name]=a);
+    wrap.rotation.y=Math.PI; // FBX-модели смотрят в +Z, а сущности игры — в −Z
+    return { obj:wrap, actions, hitR, height:hTarget };
+  }
+  fallbackBossModel(def){
+    const g=new THREE.Group(); const H=def.height||5;
+    const mat=new THREE.MeshStandardMaterial({color:new THREE.Color(def.accent),roughness:0.5,metalness:0.4,flatShading:true});
+    const core=new THREE.Mesh(new THREE.OctahedronGeometry(H*0.3),mat);
+    core.position.y=H*0.5; core.castShadow=true; g.add(core);
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(H*0.36,0.1,8,32),
+      new THREE.MeshStandardMaterial({color:0x222233,emissive:new THREE.Color(def.accent),emissiveIntensity:0.9,roughness:0.4,metalness:0.6}));
+    ring.rotation.x=Math.PI/2.3; ring.position.y=H*0.55; g.add(ring);
+    return g;
+  }
+  buildDaath(){
+    const g=new THREE.Group();
+    const M=(c,r=0.55,mt=0.45,e=0,ei=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:mt,flatShading:true,emissive:e,emissiveIntensity:ei});
+    const dark=M(0x1a1426), purp=M(0x3a2456,0.5,0.5,0x5a2bd0,0.3), gold=M(0xd8b25c,0.35,0.85,0x8a6a20,0.35);
+    const add=(mesh,x,y,z,rx=0,ry=0,rz=0)=>{ mesh.position.set(x,y,z); mesh.rotation.set(rx,ry,rz); mesh.castShadow=true; g.add(mesh); return mesh; };
+    add(new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.95,2.6,8),dark),0,2.5,0);                 // торс
+    add(new THREE.Mesh(new THREE.OctahedronGeometry(0.85),purp),0,3.7,0).scale.set(1,1.25,1);      // грудь-кристалл
+    add(new THREE.Mesh(new THREE.CylinderGeometry(0.95,0.3,1.9,8),dark),0,0.85,0);                    // «юбка» к низу
+    add(new THREE.Mesh(new THREE.SphereGeometry(0.42,16,12),dark),0,4.62,0);                        // голова
+    const eye=add(new THREE.Mesh(new THREE.SphereGeometry(0.15,12,10),M(0x8a5cff,0.3,0.2,0x8a5cff,2.2)),0,4.66,-0.34);
+    void eye;
+    const halo1=add(new THREE.Mesh(new THREE.TorusGeometry(1.45,0.07,8,40),gold),0,5.55,0,Math.PI/2.4,0,0.3);
+    const halo2=add(new THREE.Mesh(new THREE.TorusGeometry(1.15,0.055,8,32,4.4),gold),0,5.75,0,Math.PI/1.8,0,2.1);
+    void halo1; void halo2;
+    for(const sx of [-1,1]) for(let i=0;i<2;i++){                                                      // крылья-клинки
+      const w=add(new THREE.Mesh(new THREE.BoxGeometry(0.14,3.1,0.72),purp),sx*(0.75+i*0.35),3.6-i*0.5,0.55,0.35,0,sx*(0.55+i*0.28));
+      void w;
+      add(new THREE.Mesh(new THREE.BoxGeometry(0.05,2.7,0.1),M(0x8a5cff,0.4,0.3,0x8a5cff,1.2)),sx*(0.95+i*0.42),3.6-i*0.5,0.28,0.35,0,sx*(0.55+i*0.28));
+    }
+    const orbit=new THREE.Group(); orbit.name='__orbit'; orbit.position.y=3.1; g.add(orbit);
+    for(let i=0;i<6;i++){ const a=i/6*Math.PI*2;
+      const s=new THREE.Mesh(new THREE.OctahedronGeometry(0.17),i%2?gold:purp);
+      s.position.set(Math.cos(a)*1.75,Math.sin(a*2)*0.3,Math.sin(a)*1.75); s.castShadow=true; orbit.add(s); }
+    const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTexture(),color:0x8a5cff,transparent:true,opacity:0.5,blending:THREE.AdditiveBlending,depthWrite:false}));
+    glow.scale.set(3.2,3.2,1); glow.position.set(0,4.6,-0.4); g.add(glow);
+    g.userData.spinParts=[orbit];
+    return g;
+  }
+  buildProphet(kind){
+    const conf={
+      ein:{ trim:0xd8b25c, cloth:0xf5ead2, dark:0x2b2118, hair:0xf2ede2 },
+      sof:{ trim:0x7fe3ff, cloth:0xeef4fb, dark:0x27313d, hair:0xf7f4ec },
+      ohr:{ trim:0xd8b25c, cloth:0xe8e2d4, dark:0x171310, hair:0xf3efe6 },
+    }[kind]||{ trim:0xd8b25c, cloth:0xf5ead2, dark:0x2b2118, hair:0xf2ede2 };
+    const g=new THREE.Group();
+    const M=(c,r=0.7,mt=0.15,e=0,ei=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:mt,flatShading:true,emissive:e,emissiveIntensity:ei});
+    const cloth=M(conf.cloth,0.85,0.05), dark=M(conf.dark,0.6,0.35), trim=M(conf.trim,0.35,0.8,conf.trim,0.55), hairM=M(conf.hair,0.9,0.02), skin=M(0xf6e3d3,0.7,0.02);
+    const floatG=new THREE.Group(); floatG.name='__float'; g.add(floatG);
+    const add=(parent,mesh,x,y,z,rx=0,ry=0,rz=0)=>{ mesh.position.set(x,y,z); mesh.rotation.set(rx,ry,rz); mesh.castShadow=true; parent.add(mesh); return mesh; };
+    // мантия
+    add(floatG,new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.95,2.1,10),cloth),0,1.15,0);
+    add(floatG,new THREE.Mesh(new THREE.CylinderGeometry(0.98,0.6,0.55,10),dark),0,0.32,0);
+    add(floatG,new THREE.Mesh(new THREE.BoxGeometry(0.8,0.85,0.5),cloth),0,2.38,0);
+    add(floatG,new THREE.Mesh(new THREE.BoxGeometry(0.52,0.5,0.07),dark),0,2.3,-0.27);
+    add(floatG,new THREE.Mesh(new THREE.ConeGeometry(0.13,0.3,8),dark),-0.12,2.78,-0.3,Math.PI/2,0,0.5);   // бант
+    add(floatG,new THREE.Mesh(new THREE.ConeGeometry(0.13,0.3,8),dark),0.12,2.78,-0.3,Math.PI/2,0,-0.5);
+    // голова
+    const head=new THREE.Group(); head.position.set(0,3.08,0); if(kind==='ohr') head.rotation.x=0.18; floatG.add(head);
+    add(head,new THREE.Mesh(new THREE.SphereGeometry(0.34,18,14),skin),0,0,0);
+    add(head,new THREE.Mesh(new THREE.SphereGeometry(0.375,18,12,0,Math.PI*2,0,Math.PI*0.56),hairM),0,0.04,0.03);
+    if(kind==='ein'){
+      for(const sx of [-1,1]){
+        add(head,new THREE.Mesh(new THREE.ConeGeometry(0.16,1.75,8),hairM),sx*0.36,-0.62,0.08,Math.PI,0,sx*0.22);      // двойные хвосты
+        add(head,new THREE.Mesh(new THREE.BoxGeometry(0.14,0.85,0.3),hairM),sx*0.33,-0.28,-0.05);                        // пряди у лица
+        add(floatG,new THREE.Mesh(new THREE.BoxGeometry(0.42,0.5,0.55),dark),sx*0.66,2.8,0.05);                         // наплечные пушки
+        add(floatG,new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.09,0.55,10),trim),sx*0.66,2.78,-0.42,Math.PI/2);
+        add(floatG,new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.12,0.16,10),dark),sx*0.66,2.78,-0.18,Math.PI/2);
+      }
+      add(head,new THREE.Mesh(new THREE.BoxGeometry(0.42,0.27,0.1),dark),0,-0.16,-0.28);                                  // маска
+      for(const sx of [-1,1]) add(head,new THREE.Mesh(new THREE.SphereGeometry(0.05,8,8),M(0xffc94d,0.4,0.2,0xffc94d,2)),sx*0.13,0.06,-0.3);
+    } else if(kind==='sof'){
+      add(head,new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.46,0.55,14,1,true),hairM),0,-0.12,0.02);                   // боб
+      add(head,new THREE.Mesh(new THREE.TorusGeometry(0.4,0.045,8,20,Math.PI),trim),0,0.1,0,0,0,0);                       // гарнитура
+      add(head,new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.11,0.09,12),dark),0.4,-0.02,0,0,0,Math.PI/2);             // наушник
+      add(head,new THREE.Mesh(new THREE.TorusGeometry(0.11,0.03,8,16),trim),0.46,-0.02,0,0,Math.PI/2,0);
+      add(head,new THREE.Mesh(new THREE.SphereGeometry(0.052,8,8),M(0xffc94d,0.4,0.2,0xffc94d,2)),-0.13,0.05,-0.3);        // глаз
+      add(head,new THREE.Mesh(new THREE.SphereGeometry(0.04,8,8),dark),0.13,0.05,-0.31);
+      add(floatG,new THREE.Mesh(new THREE.SphereGeometry(0.17,14,10),M(conf.trim,0.3,0.3,conf.trim,1.6)),0,2.02,-0.52);   // светящаяся сфера в руках
+      const gl2=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTexture(),color:conf.trim,transparent:true,opacity:0.55,blending:THREE.AdditiveBlending,depthWrite:false}));
+      gl2.scale.set(1.6,1.6,1); gl2.position.set(0,2.02,-0.52); floatG.add(gl2);
+    } else { // ohr
+      add(head,new THREE.Mesh(new THREE.BoxGeometry(0.88,2.5,0.1),hairM),0,-0.85,0.3);                                     // длинные волосы сзади
+      for(const sx of [-1,1]) add(head,new THREE.Mesh(new THREE.BoxGeometry(0.11,1.95,0.46),hairM),sx*0.37,-0.6,0.02);
+      add(head,new THREE.Mesh(new THREE.BoxGeometry(0.58,0.17,0.07),dark),0,0.03,-0.32);                                  // повязка на глаза
+      for(const dx of [-0.13,0,0.13]) add(head,new THREE.Mesh(new THREE.SphereGeometry(0.038,8,8),M(0xffc94d,0.4,0.2,0xffc94d,2.2)),dx,0.03,-0.37);
+    }
+    // руки (рукава + перчатки) — лицо модели смотрит в −Z
+    const arm=(sx,raised)=>{
+      const sh=new THREE.Group(); sh.position.set(sx*0.46,2.62,0); floatG.add(sh);
+      const sleeve=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.13,0.72,8),cloth);
+      if(raised){ sleeve.position.set(sx*0.1,0.3,-0.18); sleeve.rotation.set(-0.7,0,sx*0.5); }
+      else { sleeve.position.set(sx*0.08,-0.28,-0.14); sleeve.rotation.set(-0.5,0,sx*0.35); }
+      sleeve.castShadow=true; sh.add(sleeve);
+      const glove=new THREE.Mesh(new THREE.SphereGeometry(0.1,10,8),dark);
+      glove.position.copy(sleeve.position).multiplyScalar(1.9); glove.castShadow=true; sh.add(glove);
+    };
+    arm(-1,false); arm(1,kind==='ohr');
+    if(kind==='sof'){ arm.length; } // руки уже согнуты к сфере
+    // звёздное гало Пророков
+    const star=new THREE.Group(); star.name='__star'; star.position.y=3.95; floatG.add(star);
+    add(star,new THREE.Mesh(new THREE.BoxGeometry(1.45,0.085,0.085),trim),0,0,0);
+    add(star,new THREE.Mesh(new THREE.BoxGeometry(0.085,1.45,0.085),trim),0,0,0);
+    add(star,new THREE.Mesh(new THREE.BoxGeometry(1.05,0.06,0.06),trim),0,0,0,0,0,Math.PI/4);
+    add(star,new THREE.Mesh(new THREE.BoxGeometry(1.05,0.06,0.06),trim),0,0,0,0,0,-Math.PI/4);
+    add(star,new THREE.Mesh(new THREE.SphereGeometry(0.09,10,8),trim),0,0,0);
+    // парящие осколки
+    const orbit=new THREE.Group(); orbit.name='__orbit'; orbit.position.y=1.25; floatG.add(orbit);
+    for(let i=0;i<5;i++){ const a=i/5*Math.PI*2;
+      const s=new THREE.Mesh(new THREE.OctahedronGeometry(0.11),i%2?trim:cloth);
+      s.position.set(Math.cos(a)*1.15,Math.sin(a*2)*0.35,Math.sin(a)*1.15); s.castShadow=true; orbit.add(s); }
+    g.userData.spinParts=[star,orbit];
+    g.userData.floatG=floatG;
+    return g;
+  }
+  async spawnBoss(def,posOpt){
+    const diff=this.bossDiff;
+    let obj, mixer=null, actions={}, hitR=def.hitR||1.6, height=def.height||3.4;
+    if(def.charId){
+      const inst=await this.instantiate(def.charId);
+      obj=inst.obj; mixer=inst.mixer; actions=inst.actions;
+    } else if(def.proc){
+      obj=def.proc==='daath'? this.buildDaath() : this.buildProphet(def.proc);
+    } else {
+      const loaded=await this.loadBossFBX(def);
+      obj=loaded.obj; actions=loaded.actions||{}; hitR=loaded.hitR; height=loaded.height;
+      if(Object.keys(actions).length){ mixer=new THREE.AnimationMixer(obj);
+        for(const k in actions) actions[k]=mixer.clipAction(actions[k]); }
+    }
+    const nameSp=this.makeNameSprite(def.name,'#ffd76e');
+    nameSp.scale.set(4.4,0.98,1); nameSp.position.y=height+1.15;
+    const disc=new THREE.Mesh(new THREE.CircleGeometry(Math.max(1.1,hitR*1.35),28),
+      new THREE.MeshBasicMaterial({color:new THREE.Color(def.accent),transparent:true,opacity:0.42}));
+    disc.rotation.x=-Math.PI/2; disc.position.y=0.07; disc.name='__bossdisc'; obj.add(disc);
+    const group=new THREE.Group(); group.add(obj); group.add(nameSp);
+    const basePos=posOpt? posOpt.clone() : V3(rand(-6,6),0,rand(-6,6)-4);
+    const gy=this.groundHeightAt(basePos.x,basePos.z,1e9);
+    const hp=Math.round(def.hp*diff.hp);
+    const fakeChar={ id:'boss_'+def.id, name:def.name, style:def.sub||'DECAGRAMMATON', accent:def.accent,
+      hp, speed:1, jump:1, flight:!!def.fly,
+      weapon:{ name:'Рейд-арсенал Пророков', type:'proj', dmg:20, rof:1, mag:999, reload:1, range:90, projSpeed:34, aoe:2 },
+      ability:{ name:'—', kind:'none', cd:5 }, ex:{ name:'—', kind:'none' } };
+    return {
+      id:'b'+Math.random().toString(36).slice(2,8), name:def.name, char:fakeChar, charId:fakeChar.id, team:99,
+      isBoss:true, isBot:false, isLocal:false, isRemote:false, passive:false, difficulty:1, pid:null,
+      bossDef:def, bossKind:def.kind||'mech', group, modelRoot:obj, mixer, actions, curAnim:null, bubble:null, carryFlag:null, nameSp,
+      pos:V3(basePos.x,gy+(def.hover||1.2),basePos.z), vel:V3(), yaw:Math.PI, pitch:0, grounded:false,
+      hp, maxHp:hp, shield:0, alive:true, respawnT:0,
+      ammo:999, reloading:false, reloadEnd:0, lastShot:-9, energy:0, exWasFull:false,
+      cdAbility:0, cdGadget:0, dashCharges:1, flyEnergy:100, odT:0, slowT:0, bootsT:0, shieldT:0, markT:0, invulnT:0, jetpack:false,
+      score:0, kills:0, deaths:0, dmgDone:0, hits:0, shots:0,
+      bot:{ path:[],pathI:0,repathT:0,target:null,thinkT:0,strafe:1,strafeT:0,jumpT:0,fireHold:0,wp:null },
+      spawnYaw:Math.PI, spawnIdx:0, remotePos:null, remoteYaw:0, remotePitch:0, lastPosSync:V3(),
+      hitY0:0, hitH1:height, hitHeadY:height*0.84, hitR,
+      bossPhase:1, bossCd:rand(1.4,2.4), bossState:{}, orbitA:rand(Math.PI*2),
+    };
+  }
+  async spawnBossFight(cfg,map){
+    const diff=this.bossDiff;
+    const spawnOne=async(def,pos)=>{
+      const e=await this.spawnBoss(def,pos);
+      this.entities.push(e); this.entGroup.add(e.group); this.bosses.push(e);
+      e.group.position.copy(e.pos);
+      this.spawnParticles(e.pos.clone().setY(e.pos.y+e.hitH1*0.5),new THREE.Color(def.accent).getHex(),44,9,0.9);
+      this.spawnRingFx(e.pos.clone().setY(e.pos.y+0.25),new THREE.Color(def.accent).getHex(),Math.max(3,e.hitR*2.2),0.7);
+      return e;
+    };
+    if(cfg.mode==='bossrush'){
+      const def=bossById(RUSH_ORDER[0]);
+      await spawnOne(def);
+      this.onHudText(`БОСС-РАШ · ${diff.name} ×${diff.score} · 1/${RUSH_ORDER.length}: ${def.name}`,'boss');
+      return;
+    }
+    const id=cfg.bossId||'binah';
+    if(id==='eintrio'){
+      const c=(map.points&&map.points[0])||[0,0];
+      const defs=[bossById('ein'),bossById('sof'),bossById('ohr')];
+      for(let i=0;i<3;i++){ const a=i/3*Math.PI*2+Math.PI/2;
+        await spawnOne(defs[i],V3(c[0]+Math.cos(a)*11,0,c[1]+Math.sin(a)*11)); }
+      this.onHudText('EIN · SOF · OHR — триединство Пророков!','boss');
+    } else if(id==='secret'){
+      await spawnOne(bossById('arisu_boss'),V3(0,0,-6));
+      this.onHudText('СЕКРЕТНЫЙ РЕЙД: ARISU (ARMED)!!','boss'); sfx.boom(true);
+    } else {
+      const def=bossById(id);
+      await spawnOne(def);
+      this.onHudText(`${def.name.toUpperCase()} · ${diff.name} ×${diff.score}`,'boss');
+    }
+  }
+  async spawnKeiPhase(arisu){
+    const def=bossById('kei_boss');
+    const e=await this.spawnBoss(def,arisu.pos.clone().add(V3(7,0,7)));
+    this.entities.push(e); this.entGroup.add(e.group); this.bosses.push(e); e.group.position.copy(e.pos);
+    this.spawnParticles(e.pos.clone().setY(e.pos.y+1),0xffd76e,50,8,0.8);
+    this.onHudText('⚠ TENDOU KEI вступила в бой! Двойной рейд! ⚠','boss');
+    sfx.boom(true);
+  }
+  async spawnMinion(owner,charId,count=1){
+    for(let n=0;n<count;n++){
+      const mins=this.entities.filter(x=>x.isMinionOf===owner.id&&x.alive).length;
+      if(mins>=5) return;
+      const r={ name:(owner.bossDef.id==='malkuth'?'Midrash':'Страж'), charId:charId||'shiroko', team:99, bot:true, difficulty:1 };
+      const e=await this.spawnEntity(r,this.map,formatById('1v1'));
+      e.isMinionOf=owner.id; e.isSummon=true;
+      const px=clamp(owner.pos.x+rand(-5,5),-this.map.size/2+3,this.map.size/2-3);
+      const pz=clamp(owner.pos.z+rand(-5,5),-this.map.size/2+3,this.map.size/2-3);
+      e.pos.set(px,this.groundHeightAt(px,pz,1e9),pz);
+      e.group.position.copy(e.pos);
+      this.entities.push(e); this.entGroup.add(e.group);
+      this.spawnParticles(e.pos.clone().setY(e.pos.y+1),0xffffff,16,4,0.5);
+    }
+  }
+  onBossDown(e){
+    const def=e.bossDef;
+    const c=e.pos.clone().setY(e.pos.y+e.hitH1*0.5);
+    this.spawnParticles(c,0xffffff,60,13,1.1);
+    this.spawnParticles(c,new THREE.Color(def.accent).getHex(),50,10,0.9);
+    this.spawnRingFx(e.pos.clone().setY(e.pos.y+0.3),0xffd76e,e.hitR*3.2,0.8);
+    this.flash(c,0xffcc66,60); sfx.boom(true);
+    e.group.visible=false;
+    try{ if(def.id==='decagrammaton') localStorage.setItem('as_kill_decagram','1'); }catch(err){}
+    if(e.bossKind==='arisu'&&!e.bossState.keiSpawned){
+      e.bossState.keiSpawned=true;
+      this.later(()=>this.spawnKeiPhase(e),0.2);
+      return;
+    }
+    if(this.cfg.mode==='bossrush'){
+      this.rushDoneNames.push(def.name);
+      if(this.rushIdx>=RUSH_ORDER.length-1){
+        try{ localStorage.setItem('as_unlock_secret','1'); }catch(err){}
+        this.finishBossRun(true); return;
+      }
+      this.rushIdx++;
+      const nd=bossById(RUSH_ORDER[this.rushIdx]);
+      this.onHudText(`☠ ${def.name} повержен! Следующий: ${nd.name} (${this.rushIdx+1}/${RUSH_ORDER.length})`,'boss');
+      if(this.local&&this.local.alive){
+        this.local.hp=Math.min(this.local.maxHp,this.local.hp+this.local.maxHp*0.5);
+        this.local.shield=Math.min(80,this.local.shield+40); this.local.shieldT=5;
+      }
+      this.later(async()=>{
+        if(this.over) return;
+        const ne=await this.spawnBoss(nd);
+        this.entities.push(ne); this.entGroup.add(ne.group); this.bosses.push(ne);
+        ne.group.position.copy(ne.pos);
+        this.spawnParticles(ne.pos.clone().setY(ne.pos.y+ne.hitH1*0.5),new THREE.Color(nd.accent).getHex(),44,9,0.9);
+        this.onHudText(`${nd.name.toUpperCase()} · ${this.bossDiff.name} ×${this.bossDiff.score}`,'boss');
+        sfx.boom(true);
+      },2.6);
+    } else {
+      if(this.bosses.every(b=>!b.alive)) this.finishBossRun(true);
+    }
+  }
+  finishBossRun(victory){
+    if(this.over) return;
+    const diff=this.bossDiff;
+    const timeSec=Math.round(this.modeTime||this.time||0);
+    const base=Math.max(0,Math.round((this.bossScore||0)-(this.bossDeaths||0)*1500));
+    const total=Math.round(base*diff.score);
+    const rank=total>=1500000?'SSS':total>=700000?'SS':total>=350000?'S':total>=180000?'A':total>=80000?'B':total>=30000?'C':'D';
+    let isBest=false;
+    try{
+      const key=this.cfg.mode==='bossrush'? `as_best_rush_${diff.id}` : `as_best_${this.cfg.bossId||'boss'}_${diff.id}`;
+      const prev=parseInt(localStorage.getItem(key)||'0');
+      if(total>prev){ localStorage.setItem(key,''+total); isBest=total>0; }
+      if(victory&&this.cfg.mode==='boss') localStorage.setItem('as_unlock_secret',localStorage.getItem('as_unlock_secret')||'');
+    }catch(err){}
+    this.bossResult={ victory, base, mult:diff.score, diffName:diff.name, total, rank,
+      deaths:this.bossDeaths||0, timeSec, isBest,
+      killed:this.rushDoneNames.length? this.rushDoneNames.join(' · ') : (bossById(this.cfg.bossId||'binah').name||'') };
+    this.endMatch(victory? `ПОБЕДА! Рейд пройден · Ранг ${rank}` : 'Рейд провален');
+  }
+  later(fn,delay){ this.bossTimers.push({ at:this.time+delay, fn }); }
+  bossMuzzle(e){
+    const c=e.pos.clone(); c.y+=e.hitH1*0.55;
+    return c.addScaledVector(V3(-Math.sin(e.yaw),0,-Math.cos(e.yaw)),e.hitR*0.7);
+  }
+  bossAim(e,target,leadK=0.35){
+    const from=this.bossMuzzle(e);
+    const tp=target.pos.clone().setY(target.pos.y+1.1);
+    if(target.vel) tp.addScaledVector(target.vel,leadK*tp.distanceTo(from)/42);
+    return { from, dir:tp.sub(from).normalize() };
+  }
+  bossShoot(e,from,dir,o={}){
+    const w={ type:o.type||'proj', dmg:(o.dmg||20)*this.bossDiff.dmg, aoe:o.aoe||0, projSpeed:o.speed||34 };
+    this.spawnProjectile(e,from.clone(),dir.clone().multiplyScalar(o.speed||34),w,o.homing||null);
+  }
+  bossSlam(e,x,z,dmg,aoe,delay=0.9){
+    const y=this.groundHeightAt(x,z,1e9);
+    const p=V3(x,y+0.5,z);
+    this.spawnRingFx(p.clone(),new THREE.Color(e.bossDef.accent).getHex(),aoe,delay);
+    this.later(()=>{ if(e.alive) this.explodeAt(p.clone(),e,dmg,aoe,e.bossDef.accent); },delay);
+  }
+  spawnBlackhole(e,pos){
+    const g=new THREE.Group();
+    const core=new THREE.Mesh(new THREE.SphereGeometry(0.55,18,12),new THREE.MeshBasicMaterial({color:0x050208}));
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(1.05,0.09,8,28),new THREE.MeshBasicMaterial({color:new THREE.Color(e.bossDef.accent)}));
+    ring.rotation.x=Math.PI/2.4; g.add(core); g.add(ring); g.position.copy(pos);
+    this.scene.add(g);
+    this.blackholes.push({ pos:pos.clone(), t:2.8, dmg:26*this.bossDiff.dmg, owner:e, mesh:g });
+  }
+  bossPlayClip(e,sub){
+    if(!e.actions||!Object.keys(e.actions).length) return;
+    const k=Object.keys(e.actions).find(n=>n.toLowerCase().includes(sub));
+    if(!k) return;
+    const act=e.actions[k];
+    e.bossState.attackAct=act; e.bossState.attackUntil=this.time+0.9;
+    if(e.curAnim&&e.curAnim!==act) e.curAnim.fadeOut(0.1);
+    act.reset().fadeIn(0.08).play(); e.curAnim=act;
+  }
+  bossAnim(e,dt){
+    if(!e.mixer||!e.actions||!Object.keys(e.actions).length) return;
+    let want=null;
+    const find=(subs)=>{ for(const s of subs){ const k=Object.keys(e.actions).find(n=>n.toLowerCase().includes(s)); if(k) return e.actions[k]; } return null; };
+    if(e.bossState.attackUntil&&this.time<e.bossState.attackUntil) want=e.bossState.attackAct;
+    if(!want){
+      const sp=Math.hypot(e.vel.x,e.vel.z);
+      want=(e.bossKind==='arisu'||e.bossKind==='kei')
+        ? (find(['formation_idle','idle'])||find(['move','walk']))
+        : (sp>0.9? (find(['move_ing','move','walk','run'])||find(['idle'])) : (find(['idle'])||find(['move_ing','move'])));
+    }
+    if(want&&want!==e.curAnim){
+      if(e.curAnim) e.curAnim.fadeOut(0.18);
+      want.reset().fadeIn(0.18).play(); e.curAnim=want;
+    }
+  }
+  bossAttack(e,kind,target){
+    const def=e.bossDef, st=e.bossState, diff=this.bossDiff;
+    const aliveT=()=>target&&target.alive;
+    switch(kind){
+      case 'volley': case 'keiVolley': {
+        const n=kind==='keiVolley'? 8 : 4+e.bossPhase*2;
+        const step=kind==='keiVolley'? 0.07 : 0.13;
+        const dmg=kind==='keiVolley'? 11 : 20;
+        const speed=kind==='keiVolley'? 46 : 36;
+        for(let i=0;i<n;i++) this.later(()=>{ if(!e.alive||!aliveT()) return;
+          const a=this.bossAim(e,target,0.3);
+          const d=a.dir.clone(); d.x+=rand(-0.05,0.05); d.y+=rand(-0.04,0.04); d.normalize();
+          this.bossShoot(e,a.from,d,{ dmg, speed }); }, i*step);
+        this.bossPlayClip(e,'normal_attack'); break; }
+      case 'shards': {
+        const a0=this.bossAim(e,target,0.25);
+        for(let i=-4;i<=4;i++){ const base=Math.atan2(a0.dir.x,a0.dir.z)+i*0.09;
+          const d=V3(Math.sin(base),-0.05,Math.cos(base)).normalize();
+          d.y+=rand(-0.03,0.03); d.normalize();
+          this.bossShoot(e,a0.from,d,{ dmg:15, speed:32 }); }
+        this.bossPlayClip(e,'normal_attack'); break; }
+      case 'missiles': {
+        for(let i=0;i<4;i++) this.later(()=>{ if(!e.alive||!aliveT()) return;
+          const from=this.bossMuzzle(e); from.y+=1.6;
+          const d=V3(rand(-0.5,0.5),0.75,rand(-0.5,0.5)).normalize();
+          this.bossShoot(e,from,d,{ type:'expl', dmg:26, aoe:2.6, speed:25, homing:target }); }, i*0.18);
+        this.bossPlayClip(e,'exs'); break; }
+      case 'arisuBeam': {
+        this.bossPlayClip(e,'exs');
+        for(let i=0;i<3;i++) this.later(()=>{ if(!e.alive||!aliveT()) return;
+          const from=this.bossMuzzle(e);
+          const tp=target.pos.clone().setY(target.pos.y+1.1);
+          const dir=tp.clone().sub(from); const len=dir.length(); dir.normalize();
+          const wallT=this.rayWall(from,dir,Math.max(len,len+4));
+          const end=from.clone().addScaledVector(dir,Math.min(len,wallT));
+          this.spawnBeamFx(from,end,0.42,def.accent,0.22);
+          this.flash(tp,0x66d9ff,20); sfx.shot('beam');
+          for(const en of this.entities){ if(en.isBoss||!en.alive||en.team===99) continue;
+            const c=en.pos.clone().setY(en.pos.y+1); const rel=c.clone().sub(from);
+            const tt=rel.dot(dir); if(tt<0||tt>len+1) continue;
+            const perp=c.clone().sub(from.clone().addScaledVector(dir,tt));
+            if(perp.length()<1.25) this.applyDamage(en,26*diff.dmg,e,false); } }, i*0.5);
+        break; }
+      case 'rail': {
+        st.rail=true; this.bossPlayClip(e,'normal_attack');
+        this.later(()=>{ st.rail=null; if(!e.alive||!aliveT()) return;
+          const from=this.bossMuzzle(e);
+          const tp=target.pos.clone().setY(target.pos.y+1);
+          if(this.losBlocked(from,tp)) return;
+          this.spawnBeamFx(from,tp,0.4,def.accent,0.25);
+          this.flash(tp,0xffcc66,22); sfx.shot('beam');
+          this.applyDamage(target,30*diff.dmg,e,false); },0.8);
+        break; }
+      case 'curtain': {
+        const a0=this.bossAim(e,target,0.1);
+        const baseA=Math.atan2(a0.dir.x,a0.dir.z);
+        for(let i=0;i<13;i++){ const a=baseA+(i-6)*0.085;
+          const d=V3(Math.sin(a),-0.03,Math.cos(a)).normalize();
+          this.bossShoot(e,a0.from,d,{ dmg:14, speed:30 }); }
+        this.bossPlayClip(e,'normal_attack'); break; }
+      case 'spiral': {
+        st.spiralUntil=this.time+2.6; st.spiralA=rand(Math.PI*2); st.spiralT=0;
+        this.bossPlayClip(e,'exs'); break; }
+      case 'emp': {
+        this.spawnRingFx(e.pos.clone().setY(e.pos.y+0.4),0x9fe8ff,e.hitR*4.5,0.7);
+        this.spawnParticles(e.pos.clone().setY(e.pos.y+e.hitH1*0.5),0x9fe8ff,40,9,0.7);
+        sfx.boom(true);
+        for(const en of this.entities){ if(en.isBoss||!en.alive||en.team===99) continue;
+          if(en.pos.distanceTo(e.pos)<16){ en.slowT=2.6; this.applyDamage(en,12*diff.dmg,e,false); } }
+        this.bossPlayClip(e,'exs'); break; }
+      case 'flame': {
+        st.flameUntil=this.time+1.3; st.flameTick=0;
+        this.bossPlayClip(e,'normal_attack'); break; }
+      case 'charge': {
+        st.charge={ x:target.pos.x, z:target.pos.z, until:this.time+1.7, hit:new Set() };
+        this.bossPlayClip(e,'move_start'); break; }
+      case 'slam': {
+        this.bossSlam(e,target.pos.x,target.pos.z,34*diff.dmg,3.4,0.95);
+        this.bossPlayClip(e,'normal_attack'); break; }
+      case 'frostRain': {
+        for(let i=0;i<6;i++){ const a=rand(Math.PI*2), r=rand(0,7.5);
+          this.later(()=>{ if(e.alive) this.bossSlam(e,target.pos.x+Math.cos(a)*r,target.pos.z+Math.sin(a)*r,20*diff.dmg,2.4,0.75); }, i*0.16); }
+        this.bossPlayClip(e,'exs'); break; }
+      case 'rain': {
+        for(let i=0;i<8;i++){ const a=rand(Math.PI*2), r=rand(0,9);
+          this.later(()=>{ if(e.alive) this.bossSlam(e,target.pos.x+Math.cos(a)*r,target.pos.z+Math.sin(a)*r,24*diff.dmg,3.0,0.8); }, i*0.18); }
+        this.bossPlayClip(e,'exs'); break; }
+      case 'gravity': case 'blackhole': {
+        this.spawnBlackhole(e,target.pos.clone().setY(target.pos.y+1.6));
+        const a0=this.bossAim(e,target,0.2);
+        for(let i=0;i<3;i++){ const d=a0.dir.clone(); d.x+=rand(-0.12,0.12); d.z+=rand(-0.12,0.12); d.normalize();
+          this.bossShoot(e,a0.from,d,{ dmg:16, speed:24 }); }
+        this.bossPlayClip(e,'exs'); break; }
+      case 'beam': case 'voidBeam': {
+        const from=this.bossMuzzle(e);
+        const yaw0=Math.atan2(-(target.pos.x-from.x),-(target.pos.z-from.z));
+        st.beam={ t0:this.time, dur:2.1, teleUntil:this.time+0.7, until:this.time+2.1,
+          yaw0, sign:Math.random()<0.5?-1:1, sweep:0.85,
+          pitchDrop:clamp((target.pos.y+1)-from.y,-7,2), nextHit:0, deep:kind==='voidBeam' };
+        this.bossPlayClip(e,'exs'); break; }
+      case 'blink': {
+        this.spawnParticles(e.pos.clone().setY(e.pos.y+e.hitH1*0.5),def.accent,30,7,0.6);
+        e.orbitA+=rand(2.4,4.4);
+        const range=def.range||20, hl=this.map.size/2-3;
+        const nx=clamp(target.pos.x+Math.cos(e.orbitA)*range,-hl,hl);
+        const nz=clamp(target.pos.z+Math.sin(e.orbitA)*range,-hl,hl);
+        e.pos.set(nx,this.groundHeightAt(nx,nz,1e9)+(def.hover||1.8),nz);
+        this.spawnParticles(e.pos.clone().setY(e.pos.y+e.hitH1*0.5),def.accent,30,7,0.6);
+        sfx.dash(); break; }
+      case 'summon': case 'split': {
+        const chars=['shiroko','hoshino','yuuka','mika','serika'];
+        const n=kind==='split'? 3 : 2;
+        for(let i=0;i<n;i++) this.spawnMinion(e,chars[(Math.random()*chars.length)|0],1);
+        this.bossPlayClip(e,'exs'); break; }
+      case 'drones': case 'keiDrones': {
+        this.spawnMinion(e,'shiroko',kind==='keiDrones'?2:2);
+        this.bossPlayClip(e,'exs'); break; }
+      case 'midrash': {
+        const chars=['hoshino','yuuka','mika','serika'];
+        for(const c of chars) this.spawnMinion(e,c,1);
+        this.onHudText('MIDRASH ПРИБЫЛИ! Броня Malkuth усилена — разбей их всех!','boss');
+        this.bossPlayClip(e,'exs'); break; }
+      case 'bombard': {
+        st.bombardUntil=this.time+3.2; st.bombardDone=true; st.bombardT=0;
+        e.invulnT=Math.max(e.invulnT,3.2);
+        this.onHudText('MALKUTH ВЗЛЕТАЕТ! Бомбардировка — не стой на месте!','boss');
+        sfx.boom(true);
+        this.bossPlayClip(e,'exs'); break; }
+      default: {
+        const a=this.bossAim(e,target,0.3);
+        this.bossShoot(e,a.from,a.dir,{ dmg:20, speed:36 }); }
+    }
+  }
+  bossStatesTick(e,dt,target){
+    const st=e.bossState, def=e.bossDef;
+    if(st.spiralUntil&&this.time<st.spiralUntil){
+      st.spiralT=(st.spiralT||0)-dt;
+      if(st.spiralT<=0){ st.spiralT=0.09; st.spiralA=(st.spiralA||0)+0.55;
+        const from=this.bossMuzzle(e);
+        for(const off of [0,Math.PI]){
+          const d=V3(Math.cos(st.spiralA+off),-0.1,Math.sin(st.spiralA+off)).normalize();
+          this.bossShoot(e,from,d,{ dmg:11, speed:25 }); } }
+    }
+    if(st.beam){
+      const b=st.beam;
+      const t01=clamp((this.time-b.t0)/b.dur,0,1);
+      const yaw=b.yaw0+b.sign*t01*b.sweep;
+      const from=this.bossMuzzle(e);
+      const dir=V3(-Math.sin(yaw),0,-Math.cos(yaw));
+      const end=from.clone().addScaledVector(dir,48); end.y=from.y+b.pitchDrop;
+      const tele=this.time<b.teleUntil;
+      this.spawnBeamFx(from,end,tele?0.09:0.5,0xa06bff,0.08);
+      if(b.deep) for(const off of [-1.4,1.4]){
+        const perp=V3(-dir.z,0,dir.x);
+        this.spawnBeamFx(from.clone().addScaledVector(perp,off),end.clone().addScaledVector(perp,off),tele?0.07:0.32,def.accent,0.08); }
+      if(!tele&&this.time>=b.nextHit){
+        b.nextHit=this.time+0.22;
+        const seg=end.clone().sub(from); const segLen=seg.length(); const segDir=seg.clone().normalize();
+        for(const en of this.entities){ if(en.isBoss||!en.alive||en.team===99) continue;
+          const c=en.pos.clone().setY(en.pos.y+1);
+          const tt=clamp(c.clone().sub(from).dot(segDir),0,segLen);
+          if(c.distanceTo(from.clone().addScaledVector(segDir,tt))<1.05)
+            this.applyDamage(en,13*this.bossDiff.dmg,e,false); }
+      }
+      if(this.time>b.until) st.beam=null;
+    }
+    if(st.flameUntil&&this.time<st.flameUntil&&target&&target.alive){
+      const from=this.bossMuzzle(e);
+      const tp=target.pos.clone().setY(target.pos.y+1);
+      const dir=tp.clone().sub(from); const len=Math.min(dir.length(),13); dir.normalize();
+      const grow=clamp(1-(st.flameUntil-this.time)/1.3,0.25,1);
+      this.spawnBeamFx(from,from.clone().addScaledVector(dir,len),0.35+0.85*grow,0xff8a3c,0.09);
+      st.flameTick=(st.flameTick||0)-dt;
+      if(st.flameTick<=0){ st.flameTick=0.2;
+        for(const en of this.entities){ if(en.isBoss||!en.alive||en.team===99) continue;
+          const c=en.pos.clone().setY(en.pos.y+1);
+          const tt=c.clone().sub(from).dot(dir);
+          if(tt>0&&tt<len){
+            const perp=c.clone().sub(from.clone().addScaledVector(dir,tt));
+            if(perp.length()<1.7) this.applyDamage(en,9*this.bossDiff.dmg,e,false); } } }
+    }
+    if(st.rail&&target&&target.alive){
+      const from=this.bossMuzzle(e);
+      this.spawnBeamFx(from,target.pos.clone().setY(target.pos.y+1),0.08,def.accent,0.06);
+    }
+    if(st.charge&&this.time<st.charge.until){
+      for(const en of this.entities){ if(en.isBoss||!en.alive||en.team===99) continue;
+        if(st.charge.hit.has(en.id)) continue;
+        if(Math.hypot(en.pos.x-e.pos.x,en.pos.z-e.pos.z)<e.hitR+1.2&&Math.abs(en.pos.y-e.pos.y)<e.hitH1+1){
+          st.charge.hit.add(en.id);
+          const d=en.pos.clone().sub(e.pos); d.y=0; d.normalize();
+          en.vel.x+=d.x*15; en.vel.z+=d.z*15; en.vel.y+=6; en.grounded=false;
+          this.applyDamage(en,22*this.bossDiff.dmg,e,false); sfx.boom(false); } }
+    }
+    if(st.bombardUntil&&this.time<st.bombardUntil&&target&&target.alive){
+      st.bombardT=(st.bombardT||0)-dt;
+      if(st.bombardT<=0){ st.bombardT=0.32;
+        const px=target.pos.x+rand(-8,8), pz=target.pos.z+rand(-8,8);
+        const py=this.groundHeightAt(px,pz,1e9);
+        const p=V3(px,py+0.4,pz);
+        this.spawnRingFx(p.clone(),new THREE.Color(def.accent).getHex(),3,0.35);
+        this.later(()=>{ if(e.alive) this.explodeAt(p.clone(),e,20*this.bossDiff.dmg,2.9,def.accent); },0.35); }
+    }
+    if(def.id==='malkuth'){
+      const mins=this.entities.filter(x=>x.isMinionOf===e.id&&x.alive).length;
+      if(mins>0) st.hadMidrash=true;
+      if(st.hadMidrash&&mins===0&&this.time>(st.groggyEnd||0)){
+        st.hadMidrash=false; st.groggyEnd=this.time+5;
+        this.onHudText('MIDRASH УНИЧТОЖЕНЫ! MALKUTH ОГЛУШЛЁН — АТАКУЙ!','boss');
+        sfx.exReady();
+        this.spawnParticles(e.pos.clone().setY(e.pos.y+2),0xffd76e,60,8,0.8);
+      }
+    }
+    if(e.bossKind==='ohr'&&target&&this.time>(st.nextBlink||0)){
+      st.nextBlink=this.time+rand(4.5,7.5);
+      this.bossAttack(e,'blink',target);
+    }
+    if(e.bossKind==='sof'){
+      for(const b of this.bosses) if(b!==e&&b.alive)
+        b.hp=Math.min(b.maxHp,b.hp+b.maxHp*0.008*dt);
+    }
+  }
+  updateBosses(dt){
+    for(let i=this.bossTimers.length-1;i>=0;i--){
+      const t=this.bossTimers[i];
+      if(this.time>=t.at){ this.bossTimers.splice(i,1); try{ t.fn(); }catch(err){ console.warn('boss timer',err); } }
+    }
+    for(let i=this.blackholes.length-1;i>=0;i--){
+      const h=this.blackholes[i]; h.t-=dt;
+      h.mesh.rotation.y+=dt*7; h.mesh.rotation.x+=dt*3.5;
+      for(const en of this.entities){ if(en.isBoss||!en.alive) continue;
+        const d=en.pos.distanceTo(h.pos);
+        if(d<8.5&&d>0.05){ const dir=h.pos.clone().sub(en.pos); dir.y*=0.25; dir.normalize();
+          const pull=(1-d/8.5)*34*dt;
+          en.vel.x+=dir.x*pull; en.vel.z+=dir.z*pull; en.vel.y+=pull*0.35; } }
+      if(h.t<=0){ this.scene.remove(h.mesh); this.blackholes.splice(i,1);
+        this.explodeAt(h.pos.clone(),h.owner,h.dmg,3.4,0x8a5cff); }
+    }
+    if(this.freezeAll){ for(const e of this.bosses) if(e.alive&&e.mixer) e.mixer.update(dt); return; }
+    const diff=this.bossDiff;
+    for(const e of this.bosses){
+      if(!e.alive) continue;
+      if(e.mixer) e.mixer.update(dt);
+      let target=null,bd=1e9;
+      for(const en of this.entities){
+        if(en.isBoss||!en.alive||en.team===99) continue;
+        const d=en.pos.distanceTo(e.pos); if(d<bd){ bd=d; target=en; }
+      }
+      const def=e.bossDef, st=e.bossState;
+      const frac=e.hp/e.maxHp;
+      const ph=frac>0.66?1:frac>0.33?2:3;
+      if(ph!==e.bossPhase){
+        e.bossPhase=ph;
+        this.onHudText(`⚠ ${def.name} — ФАЗА ${ph===2?'II':ph===3?'III · ЯРОСТЬ!':'I'}!`,'boss');
+        this.spawnParticles(e.pos.clone().setY(e.pos.y+e.hitH1*0.5),0xff5f5f,50,10,0.9);
+        this.spawnRingFx(e.pos.clone().setY(e.pos.y+0.3),0xff5f5f,e.hitR*3,0.7);
+        sfx.boom(true);
+        if(e.bossKind==='arisu'&&ph>=2&&!st.keiSpawned){ st.keiSpawned=true; this.spawnKeiPhase(e); }
+        if(def.id==='malkuth'&&ph===3&&!st.bombardDone){ st.bombardDone=true; this.bossAttack(e,'bombard',target); }
+      }
+      e.orbitA+=dt*(0.09+0.05*ph);
+      let mx=e.pos.x, my=e.pos.y, mz=e.pos.z;
+      if(target){
+        const range=def.range||20;
+        mx=target.pos.x+Math.cos(e.orbitA)*range;
+        mz=target.pos.z+Math.sin(e.orbitA)*range;
+        const hl=this.map.size/2-3; mx=clamp(mx,-hl,hl); mz=clamp(mz,-hl,hl);
+        my=this.groundHeightAt(mx,mz,1e9)+(def.hover||1.2)+Math.sin(this.time*1.8+e.orbitA*9)*0.3;
+        if(st.bombardUntil&&this.time<st.bombardUntil) my+=8.5;
+      }
+      let spd=(def.moveSpeed||3)*(ph===3?1.35:ph===2?1.15:1);
+      if(st.charge&&this.time<st.charge.until){ spd*=3.6; mx=st.charge.x; mz=st.charge.z; my=e.pos.y; }
+      const dx=mx-e.pos.x, dy=my-e.pos.y, dz=mz-e.pos.z, dl=Math.hypot(dx,dy,dz)||1;
+      const step=Math.min(dl,spd*dt);
+      e.pos.x+=dx/dl*step; e.pos.y+=dy/dl*step; e.pos.z+=dz/dl*step;
+      e.vel.set(dx/dl*spd,dy/dl*spd,dz/dl*spd);
+      if(target){
+        const wantYaw=Math.atan2(-(target.pos.x-e.pos.x),-(target.pos.z-e.pos.z));
+        let dyw=wantYaw-e.yaw; while(dyw>Math.PI)dyw-=2*Math.PI; while(dyw<-Math.PI)dyw+=2*Math.PI;
+        e.yaw+=clamp(dyw,-2.6*dt,2.6*dt);
+      }
+      if(e.modelRoot&&e.modelRoot.userData.spinParts)
+        for(const p of e.modelRoot.userData.spinParts) p.rotation.y+=dt*(p.name==='__star'?0.9:1.5);
+      if(e.modelRoot&&e.modelRoot.userData.floatG)
+        e.modelRoot.userData.floatG.position.y=Math.sin(this.time*2.1+e.orbitA*9)*0.13;
+      e.bossCd-=dt;
+      const groggy=this.time<(st.groggyEnd||0);
+      if(target&&e.bossCd<=0&&!groggy&&!(st.bombardUntil&&this.time<st.bombardUntil)){
+        const pool=def.attacks&&def.attacks.length?def.attacks:['volley'];
+        const list=ph===1?pool.slice(0,Math.min(2,pool.length)):pool;
+        this.bossAttack(e,list[(Math.random()*list.length)|0],target);
+        e.bossCd=rand(2.1,3.3)*diff.cd*(ph===3?0.72:ph===2?0.88:1);
+      }
+      this.bossStatesTick(e,dt,target);
+      this.bossAnim(e,dt);
+    }
+  }
   debugSetCam(x,y,z,yaw,pitch){ this.dbgCam={x,y,z,yaw,pitch};
     this.camera.position.set(x,y,z); this.camera.rotation.order='YXZ'; this.camera.rotation.y=yaw; this.camera.rotation.x=pitch; }
   debugShootLocal(){ if(this.local){ this.local.energy=100; this.useEX(this.local); } }

@@ -190,3 +190,37 @@ tr.me td{background:rgba(55,182,255,.22);font-weight:800}
 #loadText{font-size:19px;font-weight:800;font-style:italic}
 #toast{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:40;background:rgba(6,32,74,.95);border:2px solid #57c8ff;color:#fff;font-weight:800;font-size:15px;padding:12px 22px;clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%);max-width:80vw;text-align:center}
 @media (max-width:1100px){ #charInfo{display:none} #roomsPanel{display:none} #mainLeft{bottom:118px} }
+
+/* ---------- босс-рейды ---------- */
+#bossBar{margin-top:8px;width:min(560px,52vw);margin-left:auto;margin-right:auto;text-align:left}
+#bossBarTop{display:flex;gap:10px;align-items:baseline;justify-content:center}
+#bossName{font-size:21px;font-weight:900;font-style:italic;letter-spacing:2px;color:#fff;text-shadow:0 0 12px var(--bacc,#ff5f7e),0 2px 6px #000}
+#bossPhase{font-size:12px;font-weight:900;color:#ffd76e;background:rgba(6,32,74,.78);padding:3px 12px;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
+#bossDiffTag{font-size:12px;font-weight:900;color:#0b2a5b;background:#ffd76e;padding:3px 12px;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
+#bossHpWrap{position:relative;height:20px;margin-top:5px;background:rgba(6,16,40,.85);border:1px solid var(--bacc,#ff5f7e);transform:skewX(-16deg);overflow:hidden}
+#bossHpFill{height:100%;width:100%;background:linear-gradient(90deg,var(--bacc,#ff5f7e),#ff5f7e);transition:width .15s}
+#bossHpWrap::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 39px,rgba(3,10,26,.8) 39px 43px)}
+#bossHpSeg{position:absolute;inset:0;display:flex;gap:3px}
+#bossScoreLine{margin-top:4px;font-size:13px;font-weight:800;color:#bfe3ff;text-align:center;text-shadow:0 1px 4px #000}
+#bossScoreLine b{color:#ffd76e}
+#bossGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.bossCard{cursor:pointer;padding:9px 10px 8px;background:linear-gradient(180deg,rgba(20,90,180,.75),rgba(8,44,96,.92));border:2px solid var(--bacc,#57c8ff);clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);transition:transform .1s}
+.bossCard:hover{transform:translateY(-2px)}
+.bossCard.sel{border-color:#fff;box-shadow:0 0 14px var(--bacc,#57c8ff);background:linear-gradient(180deg,#2b8fe8,#123f8f)}
+.bossCard .bName{font-size:14px;font-weight:900;font-style:italic;color:#fff}
+.bossCard .bSub{font-size:10.5px;color:#9fd4ff;font-weight:700}
+.bossCard .bDesc{font-size:10.5px;color:#cfeaff;line-height:1.35;margin-top:3px}
+.bossCard.trio{border-color:#ffd76e;background:linear-gradient(180deg,rgba(120,90,20,.85),rgba(40,30,8,.94))}
+.bossCard.secret{border-color:#ff5f7e;background:linear-gradient(180deg,rgba(90,16,50,.92),rgba(20,4,20,.96))}
+.bossCard.locked{opacity:.8}
+.bossCard.locked .bName{color:#ffd76e}
+.chip.diffSel{--dh:210}
+.chip.diffSel.sel{background:linear-gradient(90deg,hsl(var(--dh) 80% 34%),hsl(var(--dh) 85% 50%));border-color:#fff;box-shadow:0 0 12px hsl(var(--dh) 90% 60%)}
+#lobbyForm.bossmode #fmtLbl,#lobbyForm.bossmode #fmtChips,#lobbyForm.bossmode #enemyBotRow{display:none}
+#bossResult{margin:6px 0 4px}
+.brRank{font-size:44px;font-weight:900;font-style:italic;text-align:center;color:#ffd76e;text-shadow:0 0 22px rgba(255,200,60,.8);letter-spacing:2px}
+.brRank.rankSSS{color:#ff5f7e;text-shadow:0 0 26px #ff5f7e}
+.brRank.rankSS{color:#c9a7ff;text-shadow:0 0 22px #a06bff}
+.brLines div{display:flex;justify-content:space-between;gap:16px;font-size:15px;padding:3px 2px;border-bottom:1px solid rgba(87,200,255,.2)}
+.brLines .brTotal{font-size:19px;font-weight:900;color:#ffd76e;border-bottom:2px solid #ffd76e}
+.brLines .brBest{justify-content:center;color:#51ff7e;font-weight:900;border-bottom:none}

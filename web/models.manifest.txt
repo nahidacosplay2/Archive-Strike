@@ -12,3 +12,4 @@ Momoi.glb
 Yuzu.glb
 Toki (Battle).glb
 Iori.glb
+Kei.glb

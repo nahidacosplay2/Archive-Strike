@@ -1,7 +1,7 @@
 // Archive Strike — интерфейс: меню в стиле Blue Archive, лобби, HUD
 import * as THREE from 'three';
 import { Game } from './game.js';
-import { CHARS, charById, MAPS, MODES, FORMATS, formatById } from './data.js';
+import { CHARS, charById, MAPS, MODES, FORMATS, formatById, BOSSES, bossById, DIFFICULTIES, diffById } from './data.js';
 import { Net, fakeRooms } from './net.js';
 import { sfx } from './audio.js';
 
@@ -15,6 +15,8 @@ let selectedChar=localStorage.getItem('as_char')||'arisu_armed';
 if(!charById(selectedChar)) selectedChar='arisu_armed';
 let playerName=localStorage.getItem('as_name')||'Сэнсэй';
 let lastCfg=null; let lobbyFmt='3v3', lobbyMode='tdm'; let botsAlly=2, botsEnemy=3;
+let bossId='binah', bossDiffId='veryhard';
+const secretUnlocked=()=>{ try{ return localStorage.getItem('as_unlock_secret')==='1'||localStorage.getItem('as_kill_decagram')==='1'; }catch(e){ return false; } };
 const scoreDefaults={tdm:30,ffa:15,ctf:3,dom:120,king:60,train:30};
 const fmtDefaultBots=()=>{ const f=formatById(lobbyFmt); botsAlly=f.ffa?0:Math.max(0,f.per-1); botsEnemy=f.ffa?f.teams-1:f.per; refreshBotLabels(); };
 
@@ -69,14 +71,62 @@ async function selectChar(id){
 }
 
 // ---------- лобби ----------
+function isBossLobby(){ return lobbyMode==='boss'||lobbyMode==='bossrush'; }
+function setLobbyMode(id){
+  lobbyMode=id;
+  document.querySelectorAll('#modeChips .chip').forEach((x,i)=>x.classList.toggle('sel', MODES[i]&&MODES[i].id===id));
+  $('scoreLim').value=scoreDefaults[id]||30;
+  refreshLobbyModeUI();
+}
+function refreshLobbyModeUI(){
+  const b=isBossLobby();
+  $('bossSelWrap').classList.toggle('hidden', lobbyMode!=='boss');
+  $('bossDiffWrap').classList.toggle('hidden', !b);
+  $('lobbyForm').classList.toggle('bossmode', b);
+  if(b) buildBossPicker();
+}
+function refreshBossHint(){
+  const d=diffById(bossDiffId), bd=bossById(bossId);
+  $('diffMultHint').textContent=`· очки в конце боя ×${d.score}`;
+  $('bossHint').textContent= bd? (bd.desc||'') : '';
+}
+function buildBossPicker(){
+  const grid=$('bossGrid'); if(!grid) return;
+  grid.innerHTML='';
+  const unb=secretUnlocked();
+  for(const d of BOSSES.filter(x=>!x.hidden)){
+    const locked=d.secret&&!unb;
+    const c=document.createElement('div');
+    c.className='bossCard'+(d.id===bossId?' sel':'')+(d.trio?' trio':'')+(d.secret?' secret':'')+(locked?' locked':'');
+    c.style.setProperty('--bacc',d.accent);
+    c.innerHTML=`<div class="bName">${d.secret&&locked?'🔒 ???':d.name}</div>
+      <div class="bSub">${locked?'откроется после Decagrammaton / босс-раша':(d.sub||'')}</div>
+      <div class="bDesc">${d.desc||''}</div>`;
+    c.onclick=()=>{
+      if(d.secret&&!unb){ toast('🔒 Секретный рейд откроется после победы над Decagrammaton или прохождения Босс-раша!'); return; }
+      bossId=d.id; buildBossPicker(); sfx.ui();
+    };
+    grid.appendChild(c);
+  }
+  const dc=$('bossDiffChips'); dc.innerHTML='';
+  DIFFICULTIES.forEach((d,i)=>{
+    const ch=document.createElement('div');
+    ch.className='chip diffSel'+(d.id===bossDiffId?' sel':'');
+    ch.style.setProperty('--dh', String(210-i*27));
+    ch.textContent=`${d.name} ×${d.score}`;
+    ch.title=`HP ×${d.hp} · урон ×${d.dmg} · очки ×${d.score}`;
+    ch.onclick=()=>{ bossDiffId=d.id; buildBossPicker(); sfx.ui(); };
+    dc.appendChild(ch);
+  });
+  refreshBossHint();
+}
 function buildLobby(){
   const fc=$('fmtChips'); fc.innerHTML='';
   for(const f of FORMATS){ const d=document.createElement('div'); d.className='chip'+(f.id===lobbyFmt?' sel':''); d.textContent=f.name;
     d.onclick=()=>{ lobbyFmt=f.id; [...fc.children].forEach(x=>x.classList.remove('sel')); d.classList.add('sel'); fmtDefaultBots(); sfx.ui(); }; fc.appendChild(d); }
   const mc=$('modeChips'); mc.innerHTML='';
   for(const m of MODES){ const d=document.createElement('div'); d.className='chip'+(m.id===lobbyMode?' sel':''); d.textContent=m.name; d.title=m.desc;
-    d.onclick=()=>{ lobbyMode=m.id; [...mc.children].forEach(x=>x.classList.remove('sel')); d.classList.add('sel');
-      $('scoreLim').value=scoreDefaults[m.id]||30; sfx.ui(); }; mc.appendChild(d); }
+    d.onclick=()=>{ setLobbyMode(m.id); sfx.ui(); }; mc.appendChild(d); }
   const ms=$('mapSel'); ms.innerHTML='<option value="auto">Авто ▸ по числу игроков</option>';
   for(const m of MAPS){ const o=document.createElement('option'); o.value=m.id;
     o.textContent=`${m.name} · ${m.minP}–${m.maxP} игр.`; ms.appendChild(o); }
@@ -95,8 +145,9 @@ function roomCfgFromForm(){
   return { name:$('roomName').value||'Комната', mode: f.ffa&&lobbyMode==='tdm'?'ffa':lobbyMode,
     modeName:(MODES.find(m=>m.id===lobbyMode)||{}).name, format:lobbyFmt,
     mapId:$('mapSel').value, timeMin:parseInt($('timeSel').value), scoreLimit:Math.max(1,parseInt($('scoreLim').value)||30),
-    difficulty:parseInt($('diffSel').value), allyBots:botsAlly, enemyBots:botsEnemy,
+    difficulty:parseInt($('diffSel').value), allyBots:botsAlly, enemyBots:isBossLobby()?0:botsEnemy,
     localChar:selectedChar, localName:playerName, private:$('privChk').checked,
+    bossId: isBossLobby()? bossId : undefined, bossDiffId: isBossLobby()? bossDiffId : undefined,
     code:$('privChk').checked? $('roomCode').textContent : 'KB-'+(1000+((Math.random()*9000)|0)) };
 }
 let serverRooms=[];
@@ -253,6 +304,19 @@ G.onMatchEnd=(title,rows)=>{
   $('endTitle').textContent=title;
   const sorted=[...rows].sort((a,b)=>(b.score||0)-(a.score||0)||b.kills-a.kills);
   $('endBody').innerHTML=sorted.map(r=>`<tr class="${r.local?'me':''}"><td>${r.name}</td><td>${r.char}</td><td>${r.kills}</td><td>${r.deaths}</td><td>${r.score}</td></tr>`).join('');
+  const br=$('bossResult');
+  if(G.bossResult){ const r=G.bossResult; br.classList.remove('hidden');
+    br.innerHTML=`<div class="brRank rank${r.rank}">RANK ${r.rank}</div>
+      <div class="brLines">
+        <div><span>Очки за рейд (база)</span><b>${r.base.toLocaleString('ru-RU')}</b></div>
+        <div><span>Сложность рейда: ${r.diffName}</span><b>×${r.mult}</b></div>
+        <div class="brTotal"><span>ИТОГО ОЧКОВ</span><b>${r.total.toLocaleString('ru-RU')}</b></div>
+        <div><span>Смертей (штраф −1500)</span><b>${r.deaths}</b></div>
+        <div><span>Время боя</span><b>${fmtTime(r.timeSec)}</b></div>
+        ${r.killed?`<div><span>Повержено</span><b>${r.killed}</b></div>`:''}
+        ${r.isBest?'<div class="brBest">★ НОВЫЙ РЕКОРД! ★</div>':''}
+      </div>`;
+  } else br.classList.add('hidden');
   $('matchEnd').classList.remove('hidden');
   sfx.flag();
 };
@@ -279,13 +343,35 @@ function updateHUD(dt){
   setCd('abQ',L.cdAbility,ch.ability.cd||5); setCd('abE',L.cdGadget,4);
   const abx=$('abX'); abx.classList.toggle('ready',L.energy>=100);
   abx.querySelector('.cd').style.height=(100-L.energy)+'%';
+  // босс-рейд: полоса босса
+  const bossMode=G.cfg.mode==='boss'||G.cfg.mode==='bossrush';
+  const bb=$('bossBar');
+  if(bossMode){
+    bb.classList.remove('hidden');
+    const alive=G.bosses.filter(b=>b.alive);
+    const primary=alive[0]||G.bosses[G.bosses.length-1];
+    if(primary){
+      $('bossHpFill').style.width=(clamp(primary.hp/primary.maxHp,0,1)*100)+'%';
+      bb.style.setProperty('--bacc', primary.bossDef.accent);
+      $('bossName').textContent= alive.length>1? `${primary.name} +${alive.length-1}` : primary.name;
+      $('bossPhase').textContent= primary.hp>0? `PHASE ${['I','II','III'][primary.bossPhase-1]||'I'}` : 'DEFEATED';
+      $('bossDiffTag').textContent=`${G.bossDiff.name.toUpperCase()} ×${G.bossDiff.score}`;
+      const seg=$('bossHpSeg');
+      if(alive.length>1){ seg.style.display='flex';
+        seg.innerHTML=alive.map(b=>`<span style="flex:${clamp(b.hp/b.maxHp,0.001,1)};background:${b.bossDef.accent}"></span>`).join(''); }
+      else seg.style.display='none';
+    }
+    $('bossScoreNow').textContent=(G.bossScore||0).toLocaleString('ru-RU');
+    $('bossDeathsNow').textContent=G.bossDeaths||0;
+    $('hudScores').style.display='none';
+  } else { bb.classList.add('hidden'); $('hudScores').style.display=''; }
   // верх
   const ffa=formatById(G.cfg.format).ffa||G.cfg.mode==='ffa';
   if(ffa){ const lead=[...G.entities].sort((a,b)=>b.score-a.score)[0];
     $('scoreBlue').textContent=lead?lead.score:0; $('scorePink').textContent='FRAGS';
     $('hudScores').firstElementChild.title=lead?lead.name:''; }
   else { $('scoreBlue').textContent=G.scores[0]||0; $('scorePink').textContent=G.scores[1]||0; }
-  $('hudTimer').textContent= G.cfg.mode==='train'? '∞ ТРЕНИРОВКА': fmtTime(G.timeLeft);
+  $('hudTimer').textContent= bossMode? fmtTime(G.modeTime||0)+' · РЕЙД' : (G.cfg.mode==='train'? '∞ ТРЕНИРОВКА': fmtTime(G.timeLeft));
   // цель / подсказки
   let obj='';
   if(G.cfg.mode==='ctf'&&G.flags){
@@ -298,6 +384,9 @@ function updateHUD(dt){
     obj=G.points.map((p,i)=>`${String.fromCharCode(65+i)}:${p.owner===0?'[СИНИЕ]':p.owner===1?'[РОЗОВЫЕ]':'[нейтральна]'}`).join('  ');
   } else if(G.cfg.mode==='king'&&G.points&&G.points[0]){
     const p=G.points[0]; obj=`★ Корона: ${p.owner===0?'Синие':p.owner===1?'Розовые':'нейтральна'} · переезд через ${Math.max(0,Math.ceil(G.king.until))}с`;
+  } else if(bossMode){
+    obj= G.cfg.mode==='bossrush'? `Босс-раш ${Math.min((G.rushIdx||0)+1,11)}/11 · ${G.bossDiff.name} ×${G.bossDiff.score} очков`
+      : `Рейд на ${bossById(G.cfg.bossId||'binah').name} · ${G.bossDiff.name} ×${G.bossDiff.score}`;
   } else if(G.cfg.mode==='train') obj='Тренировка: боты-мишени, прыжки и лазеры. Пробел — распрыжка!';
   $('hudObj').textContent=obj;
   $('flagHint').textContent= (L.carryFlagT!==undefined&&L.carryFlagT>=0)? '► У тебя флаг врага!':'';
@@ -333,6 +422,7 @@ function drawMinimap(){
     if(e===L||!e.alive) continue;
     const marked=e.markT>0;
     const firing=G.time-e.lastShot<1.6;
+    if(e.isBoss){ mm.fillStyle='#ff3355'; mm.beginPath(); mm.arc(px(e.pos.x),px(e.pos.z),5,0,7); mm.fill(); continue; }
     const ally= !formatById(G.cfg.format).ffa && e.team===L.team;
     if(ally){ mm.fillStyle='#7fe9ff'; }
     else if(marked){ mm.fillStyle='#ff2038'; }
@@ -349,7 +439,7 @@ function drawMinimap(){
   mm.moveTo(S/2,S/2-7); mm.lineTo(S/2-5,S/2+5); mm.lineTo(S/2+5,S/2+5); mm.closePath(); mm.fill();
 }
 function buildScoreboard(){
-  const rows=[...G.entities].sort((a,b)=>(b.score||0)-(a.score||0)||b.kills-a.kills);
+  const rows=G.entities.filter(e=>e.team!==99).sort((a,b)=>(b.score||0)-(a.score||0)||b.kills-a.kills);
   $('sbBody').innerHTML=rows.map(e=>`<tr class="${e.isLocal?'me':''}"><td>${e.name}${e.isBot?' (бот)':e.isRemote?' (игрок)':''}</td><td>${e.char.name} ${e.char.style}</td><td>${e.kills}</td><td>${e.deaths}</td><td>${e.score||0}</td></tr>`).join('');
 }
 window.__tabDown=false;
@@ -364,6 +454,7 @@ canvas.addEventListener('click',()=>{ if(G.mode==='match'&&!document.pointerLock
 // ---------- кнопки меню ----------
 document.addEventListener('click',e=>{ if(e.target.closest('.bigBtn,.miniBtn,.chip,.charCard')) sfx.ui(); });
 $('btnQuick').onclick=()=>startLocal(quickCfg());
+$('btnBoss').onclick=()=>{ showScreen('lobby'); setLobbyMode('boss'); renderRooms(); };
 $('btnTrain').onclick=()=>startLocal({name:'Тренировка',mode:'train',modeName:'Тренировка',format:'2v2',mapId:'duel',timeMin:5,scoreLimit:30,difficulty:1,allyBots:0,enemyBots:3,trainTargets:true,localChar:selectedChar,localName:playerName});
 $('btnCreate').onclick=()=>{ showScreen('lobby'); renderRooms(); };
 $('btnHow').onclick=()=>showScreen('how');
@@ -371,6 +462,10 @@ $('btnHowBack').onclick=()=>showScreen('main');
 $('btnBackMain').onclick=()=>showScreen('main');
 $('btnPlayRoom').onclick=()=>{
   const cfg=roomCfgFromForm();
+  if(cfg.mode==='boss'||cfg.mode==='bossrush'){
+    if(net.connected) toast('Босс-рейды пока локальные — твои боты-союзники идут с тобой!');
+    startLocal(cfg); return;
+  }
   if(net.connected){ cfg.localChar=selectedChar; cfg.localName=playerName;
     net.createRoom(cfg); toast('Создаём комнату '+cfg.code+'…'); return; }
   startLocal(cfg);
@@ -426,6 +521,41 @@ const params=new URLSearchParams(location.search);
 window.__AS={G,net,startLocal,selectChar,exitToMenu,quickCfg};
 if(params.get('shot')){
   const mode=params.get('shot');
+  if(mode==='boss'){
+    (async()=>{
+      await new Promise(r=>setTimeout(r,600));
+      const cfg={name:'Скриншот босса',mode:'boss',modeName:'Битва с боссом',format:'1v1',mapId:params.get('map')||'duel',timeMin:5,scoreLimit:30,difficulty:1,allyBots:0,enemyBots:0,localChar:selectedChar,localName:playerName,bossId:params.get('boss')||'binah',bossDiffId:params.get('diff')||'insane',shotMode:true};
+      G.shotMode=true;
+      await G.startMatch(cfg,selectedChar,playerName);
+      $('ui').classList.add('hidden'); $('hud').classList.remove('hidden');
+      G.freezeAll=true;
+      const L=G.local;
+      if(L&&G.bosses.length){
+        const bs=G.bosses;
+        bs.forEach((b,i)=>{
+          const n=bs.length;
+          const a=-Math.PI/2+0.7+(n>1? i/n*Math.PI*2 : Math.PI/2);
+          const r=n>1?6.5:0;
+          const bx=Math.cos(a)*r, bz=-3+Math.sin(a)*r;
+          b.pos.set(bx, G.groundHeightAt(bx,bz,1e9)+(b.bossDef.hover||1.2), bz);
+          b.group.position.copy(b.pos);
+        });
+        const boss=bs[0];
+        const cen=bs.reduce((a,b)=>a.add(b.pos),new THREE.Vector3()).multiplyScalar(1/bs.length);
+        const maxH=Math.max(...bs.map(b=>b.hitH1||4));
+        const dist= bs.length>1? 16 : clamp(maxH*1.15+4.5,7.5,17);
+        const cx=cen.x+dist*0.58, cz=cen.z+dist*0.8;
+        bs.forEach(b=>{ b.yaw=Math.atan2(-(cx-b.pos.x),-(cz-b.pos.z)); b.group.rotation.y=b.yaw; });
+        L.pos.set(1.5,0,10); L.pos.y=G.groundHeightAt(1.5,10,1e9); L.vel.set(0,0,0); L.grounded=true;
+        const dx=boss.pos.x-L.pos.x, dz=boss.pos.z-L.pos.z;
+        L.yaw=Math.atan2(-dx,-dz); L.pitch=0.3;
+        G.debugSetCam(cx, cen.y+maxH*0.4+1.3, cz, Math.atan2(-(cen.x-cx),-(cen.z-cz)), -0.05);
+        bs.forEach(b=>{ if(b.mixer&&b.actions){ const k=Object.keys(b.actions).find(n=>/move_ing/i.test(n))||Object.keys(b.actions).find(n=>/idle/i.test(n)); if(k){ b.actions[k].reset().play(); b.curAnim=b.actions[k]; } } });
+        G.tryFire(L);
+      }
+      window.__SHOT_READY=true;
+    })();
+  }
   if(mode==='fight'||mode==='laser'||mode==='menu-fight'){
     (async()=>{
       await new Promise(r=>setTimeout(r,600));

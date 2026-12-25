@@ -70,6 +70,11 @@ export const CHARS = [
    ability:{ name:'Ледяное поле', kind:'slowNova', cd:9, desc:'Q: замедляет врагов вокруг на 45%.' },
    ex:{ name:'Winter Barrage', kind:'spearRain', desc:'EX: град ледяных осколков по площади.' },
    desc:'Командир отряда. Холодно головой, горячо сердцем.' },
+ { id:'kei', name:'Tendou Kei', style:'Carrier', model:'Kei.glb', accent:'#ffd76e', hp:185, speed:1.1, jump:1.05,
+   weapon:{ name:'SMG «Carrier»', type:'hit', dmg:12, rof:9, mag:36, reload:1.3, range:52, spread:0.04, desc:'Инженерный шторм огня.' },
+   ability:{ name:'Серво-рывок', kind:'dash', cd:3.5, desc:'Рывок вперёд (Q).' },
+   ex:{ name:'Carrier Strike', kind:'volley', desc:'EX: залп самонаводящихся ракет.' },
+   desc:'Сестра Арису и главный инженер. Если что-то сломалось в Миллениуме — это она чинила.' },
 ];
 export const charById = id => CHARS.find(c=>c.id===id) || CHARS[0];
 
@@ -144,6 +149,87 @@ export function autoMap(total){
   return ok[0] || MAPS[1];
 }
 
+
+// --- сложности рейдов (как в Blue Archive: чем круче — тем больше множитель очков) ---
+export const DIFFICULTIES = [
+ { id:'normal',   name:'Normal',   hp:0.55, dmg:0.55, cd:1.15, score:1 },
+ { id:'hard',     name:'Hard',     hp:0.75, dmg:0.75, cd:1.05, score:1.5 },
+ { id:'veryhard', name:'VeryHard', hp:1.0,  dmg:1.0,  cd:1.0,  score:2 },
+ { id:'hardcore', name:'HardCore', hp:1.35, dmg:1.25, cd:0.9,  score:3 },
+ { id:'extreme',  name:'Extreme',  hp:1.8,  dmg:1.5,  cd:0.8,  score:5 },
+ { id:'insane',   name:'Insane',   hp:2.4,  dmg:1.8,  cd:0.7,  score:8 },
+ { id:'torment',  name:'Torment',  hp:3.2,  dmg:2.2,  cd:0.6,  score:12 },
+ { id:'lunatic',  name:'Lunatic',  hp:4.2,  dmg:2.7,  cd:0.5,  score:20 },
+];
+export const diffById = id => DIFFICULTIES.find(d=>d.id===id) || DIFFICULTIES[2];
+
+// --- боссы Decagrammaton (FBX-модели и PNG-текстуры из BlueArchiveModels-boss/) ---
+export const BOSSES = [
+ { id:'binah', name:'Binah', sub:'Outdoor · Пророчица', accent:'#b78cff',
+   fbx:'Binah/Models/Binah_Original/Binah_Original.fbx', tex:'Binah_Original.png', texFiles:['Binah_Original.png','Binah_Halo.png'],
+   height:6.2, hp:15000, score:15000, range:23, hover:1.2, moveSpeed:2.8, attacks:['volley','gravity','slam'],
+   desc:'Сферы тянут игрока в ядро, залпы — по всей площади.' },
+ { id:'chesed', name:'Chesed', sub:'Indoor · Ледяной трон', accent:'#7fe3ff',
+   fbx:'Chesed/Models/Chesed_Original/Chesed_Original.fbx', tex:'Chesed_Original.png', texFiles:['Chesed_Original.png','Chesed_Original_Halo.png'],
+   height:5.4, hp:17000, score:16000, range:21, hover:1.0, moveSpeed:2.7, attacks:['shards','frostRain','volley'],
+   desc:'Ледяные осколки веером и «град» взрывов вокруг тебя.' },
+ { id:'hod', name:'Hod', sub:'City · Страж башен', accent:'#ffb65c',
+   fbx:'Hod/Models/HOD_Original/HOD_Original.fbx', tex:'HOD_Original.png', texFiles:['HOD_Original.png'],
+   height:6.8, hp:16000, score:15000, range:24, hover:1.4, moveSpeed:3.2, noTentacleAnim:true, attacks:['missiles','rail','volley'],
+   desc:'Самонаводящиеся ракеты и снайперская рельса с телеграфом.' },
+ { id:'kether', name:'Kether', sub:'Story · Декаграмма-пушки', accent:'#ffd76e',
+   fbx:'Kether/Models/Kether_Decagram_Vulcan/Kether_Decagram_Vulcan.fbx', tex:'Kether_Decagram.png', texFiles:['Kether_Decagram.png'],
+   height:7.4, hp:20000, score:18000, range:25, hover:1.6, moveSpeed:2.5, attacks:['curtain','emp','volley'],
+   desc:'Стена огня из вулканов и ЭМИ-нова, замедляющая тебя.' },
+ { id:'geburah', name:'Geburah', sub:'Outdoor · Пламя', accent:'#ff7a5c',
+   fbx:'Geburah/Models/EN0010_Original/EN0010_Original.fbx', tex:'EN0007_Original.png', texFiles:['EN0007_Original.png'],
+   height:6.4, hp:19000, score:17000, range:19, hover:1.2, moveSpeed:3.4, attacks:['flame','charge','volley'],
+   desc:'Огнемётные конусы и таранящий рывок на полной скорости.' },
+ { id:'chokmah', name:'Chokmah', sub:'Limit Break · Спираль', accent:'#8effd2',
+   fbx:'Chokmah/Models/EN0009_Original/EN0009_Original.fbx', tex:'EN0009_Original.png', texFiles:['EN0009_Original.png'],
+   height:6.0, hp:21000, score:19000, range:22, hover:1.2, moveSpeed:2.9, attacks:['spiral','summon','volley'],
+   desc:'Вращающиеся спирали снарядов и призыв стражей.' },
+ { id:'tiphareth', name:'Tiphareth', sub:'Limit Break · Ядра', accent:'#ff9ecb',
+   fbx:'Tiphareth/Models/EN0011_Original_01/EN0011_Original_01.fbx', tex:'EN0011_Original_01.png', texFiles:['EN0011_Original_01.png','EN0011_Original_01_Halo.png'],
+   height:5.8, hp:20000, score:18000, range:21, hover:1.1, moveSpeed:3.0, attacks:['volley','split','slam'],
+   desc:'Раскалывается на саб-ядра: убивай мелких — бей большого.' },
+ { id:'yesod', name:'Yesod', sub:'City · Чёрные дыры', accent:'#6e97ff',
+   fbx:'Yesod/Models/EN0013_Original/EN0013_Original.fbx', tex:'EN0013_Original.png', texFiles:['EN0013_Original.png'],
+   height:7.0, hp:22000, score:20000, range:23, hover:1.5, moveSpeed:2.8, attacks:['blackhole','drones','volley'],
+   desc:'Чёрные дыры стягивают тебя внутрь, дроны прикрывают.' },
+ { id:'daath', name:'Daath', sub:'??? · Пустота', accent:'#a06bff', proc:'daath',
+   height:5.6, hitR:1.7, hp:18000, score:17000, range:20, hover:1.8, moveSpeed:3.6, attacks:['voidBeam','blink','rain'],
+   desc:'Тень между сефиротами. Телепорты, лучи пустоты, град теней.' },
+ { id:'malkuth', name:'Malkuth', sub:'Steel Continent · Владычица', accent:'#ffe9a8',
+   fbx:'Malkuth/Models/EN0015_Original/EN0015_Original.fbx', tex:'EN0015_Original_Body.png',
+   texFiles:['EN0015_Original_Body.png','EN0015_Original_Face.png','EN0015_Original_Hair.png','EN0015_Original_Prop.png','EN0015_Original_EyeMouth.png','EN0015_Original_Halo.png'],
+   height:6.6, hp:24000, score:22000, range:21, hover:1.3, moveSpeed:2.7, attacks:['midrash','slam','volley'],
+   desc:'Призывает четырёх Midrash (броня −50%). Разбей их — и она оглушена!' },
+ { id:'decagrammaton', name:'Decagrammaton', sub:'ФИНАЛ · Башня Пророков', accent:'#ff5f7e',
+   fbx:'Decagrammaton/Models/EN0020_Original/EN0020_Original.fbx', tex:'EN0020_Original_Body.png',
+   texFiles:['EN0020_Original_Body.png','EN0020_Original_Face.png','EN0020_Original_Hair.png','EN0020_Original_Weapon.png','EN0020_Original_EyeMouth.png','EN0020_Original_Halo.png'],
+   height:9.0, hp:34000, score:30000, range:26, hover:1.8, moveSpeed:2.6, attacks:['volley','spiral','beam','rain','summon'],
+   desc:'Сама Башня. Все приёмы сразу, три фазы ярости.' },
+ // --- особые рейды (карточки в лобби) ---
+ { id:'eintrio', name:'Ein · Sof · Ohr', sub:'Триединство Пророков', accent:'#ffd76e', trio:true,
+   desc:'Сразу трое: Ein (машины войны), Sof (логика и лечение), Ohr (хаос). Убей всех троих!' },
+ { id:'secret', name:'???', sub:'СЕКРЕТНЫЙ РЕЙД', accent:'#ff5f7e', secret:true,
+   desc:'Arisu (Armed) собственной персоной… а во второй фазе придёт подмога. Очень опасно.' },
+ // --- служебные определения (не карточки) ---
+ { id:'ein', name:'EIN', accent:'#d8b25c', proc:'ein', kind:'ein', hidden:true,
+   height:3.4, hitR:1.0, hp:17000, score:25000, range:17, hover:2.3, moveSpeed:2.6, attacks:['missiles','summon','volley'] },
+ { id:'sof', name:'SOF', accent:'#7fe3ff', proc:'sof', kind:'sof', hidden:true,
+   height:3.4, hitR:1.0, hp:17000, score:25000, range:18, hover:2.6, moveSpeed:2.4, attacks:['spiral','curtain','beam'] },
+ { id:'ohr', name:'OHR', accent:'#b78cff', proc:'ohr', kind:'ohr', hidden:true,
+   height:3.4, hitR:1.0, hp:18000, score:25000, range:16, hover:2.1, moveSpeed:3.0, attacks:['voidBeam','blink','slam','volley'] },
+ { id:'arisu_boss', name:'Arisu (Armed)', sub:'SECRET RAID', accent:'#57c8ff', charId:'arisu_armed', kind:'arisu', hidden:true, fly:true,
+   height:1.68, hitR:0.72, hp:22000, score:40000, range:16, hover:3.0, moveSpeed:4.4, attacks:['arisuBeam','missiles','volley','spiral'] },
+ { id:'kei_boss', name:'Tendou Kei', sub:'SECRET RAID · фаза 2', accent:'#ffd76e', charId:'kei', kind:'kei', hidden:true,
+   height:1.68, hitR:0.72, hp:19000, score:40000, range:13, hover:0.7, moveSpeed:4.8, attacks:['keiVolley','keiDrones','charge','volley'] },
+];
+export const bossById = id => BOSSES.find(b=>b.id===id) || BOSSES[0];
+export const RUSH_ORDER = ['binah','chesed','hod','kether','geburah','chokmah','tiphareth','yesod','daath','malkuth','decagrammaton'];
+
 export const MODES = [
  { id:'tdm', name:'Командный бой', desc:'Фраги до лимита очков. Классика жанра.' },
  { id:'ffa', name:'Каждый сам за себя', desc:'FFA: все против всех до N фрагов.' },
@@ -151,6 +237,8 @@ export const MODES = [
  { id:'dom', name:'Захват точек', desc:'Держи точки A/B/C — очки капают каждую секунду.' },
  { id:'king', name:'Король горы', desc:'Одна корона-точка прыгает по карте. Держись в ней!' },
  { id:'train', name:'Тренировка', desc:'Без таймера и поражения. Боты, мишени и прыжки.' },
+ { id:'boss', name:'Битва с боссом', desc:'Рейд на одного босса Decagrammaton. Сложность Normal…Lunatic умножает очки!' },
+ { id:'bossrush', name:'Босс-раш', desc:'Все 11 боссов подряд: Binah → Decagrammaton. Сможешь пройти Lunatic?' },
 ];
 export const FORMATS = [
  { id:'1v1', name:'1 на 1', players:2, teams:2, per:1 },
